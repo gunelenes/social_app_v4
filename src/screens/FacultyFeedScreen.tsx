@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import {
   FlatList,
   Image,
@@ -21,6 +21,8 @@ import {
   voteFacultyPoll,
 } from "../firebase/facultyPosts";
 import { downloadAndShareFile } from "../utils/downloadFile";
+import PostOptionsSheet from "../components/PostOptionsSheet";
+import { useMutedUsers } from "../hooks/useMutedUsers";
 
 export default function FacultyFeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -28,6 +30,21 @@ export default function FacultyFeedScreen({ navigation }: any) {
   const [faculty, setFaculty] = useState("");
   const [username, setUsername] = useState("");
   const [commentsMap, setCommentsMap] = useState<Record<string, any[]>>({});
+  const [optionsPost, setOptionsPost] = useState<any>(null);
+  // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
+  const [optionsMuted, setOptionsMuted] = useState(false);
+  const { mutedIds } = useMutedUsers();
+
+  const openPostOptions = (post: any) => {
+    setOptionsMuted(mutedIds.has(post.user_id));
+    setOptionsPost(post);
+  };
+
+  // Sessize alınan kullanıcıların paylaşımları yalnızca bu kullanıcının akışından gizlenir
+  const visiblePosts = useMemo(
+    () => posts.filter((p) => !mutedIds.has(p.user_id)),
+    [posts, mutedIds]
+  );
 
   const handleGoBack = () => navigation.navigate("MainTabs", { screen: "Feed" });
   const handleCreatePost = () => navigation.navigate("FacultyCreatePost");
@@ -84,7 +101,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
   // Comments subscription
   useEffect(() => {
     const unsubs: any[] = [];
-    posts.forEach((post) => {
+    visiblePosts.forEach((post) => {
       const q = query(
         collection(db, "faculty_posts", post.id, "comments"),
         orderBy("created_at", "desc"),
@@ -102,7 +119,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
       unsubs.push(unsub);
     });
     return () => unsubs.forEach((u) => u && u());
-  }, [posts]);
+  }, [visiblePosts]);
 
   if (loading) {
     return (
@@ -138,7 +155,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
       </View>
 
       <FlatList
-        data={posts}
+        data={visiblePosts}
         keyExtractor={(i) => i.id}
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
@@ -146,7 +163,9 @@ export default function FacultyFeedScreen({ navigation }: any) {
           const pollOptions = Array.isArray(item.poll_options) ? item.poll_options : [];
           const totalVotes = pollOptions.reduce((s: number, o: any) => s + (o.votes || 0), 0);
           const maxVotes = Math.max(...pollOptions.map((o: any) => o.votes || 0), 0);
-          const comments = commentsMap[item.id] ?? [];
+          const comments = (commentsMap[item.id] ?? []).filter(
+            (c) => !mutedIds.has(c.user_id)
+          );
           const isMyPost = item.user_id === auth.currentUser?.uid;
 
           const pollEnded = item.poll_end_at && item.poll_end_at.toMillis() < Date.now();
@@ -154,8 +173,9 @@ export default function FacultyFeedScreen({ navigation }: any) {
           return (
             <View style={styles.card}>
               {/* Header */}
+              <View style={styles.cardHeader}>
               <TouchableOpacity
-                style={styles.cardHeader}
+                style={styles.cardHeaderProfile}
                 activeOpacity={isMyPost ? 1 : 0.7}
                 onPress={() => handleProfilePress(item.user_id)}
               >
@@ -181,6 +201,17 @@ export default function FacultyFeedScreen({ navigation }: any) {
                   <Text style={styles.timestamp}>{formatTimestamp(item.created_at)}</Text>
                 </View>
               </TouchableOpacity>
+              {!isMyPost && (
+                <TouchableOpacity
+                  style={styles.moreButton}
+                  onPress={() => openPostOptions(item)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityLabel="Paylaşım seçenekleri"
+                >
+                  <Ionicons name="ellipsis-horizontal" size={20} color="#94a3b8" />
+                </TouchableOpacity>
+              )}
+              </View>
 
               {/* Content */}
               <View style={styles.content}>
@@ -333,6 +364,12 @@ export default function FacultyFeedScreen({ navigation }: any) {
           <Ionicons name="add" size={32} color="#fff" />
         </LinearGradient>
       </TouchableOpacity>
+
+      <PostOptionsSheet
+        post={optionsPost}
+        isMuted={optionsMuted}
+        onClose={() => setOptionsPost(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -442,6 +479,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     paddingBottom: 12,
+  },
+  cardHeaderProfile: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  moreButton: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 8,
   },
   avatarContainer: { marginRight: 12 },
   avatar: {

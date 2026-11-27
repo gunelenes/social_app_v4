@@ -10,6 +10,7 @@ import {
   Modal,
   ScrollView,
   StatusBar,
+  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
@@ -25,6 +26,8 @@ import {
 } from "firebase/firestore";
 import { db, auth } from "../firebase/firebaseConfig";
 import { votePollSingleChoice } from "../firebase/posts";
+import { describeMuteError, unmuteUser } from "../firebase/mutes";
+import { useMutedUsers } from "../hooks/useMutedUsers";
 
 type TabType = "posts" | "files" | "notes" | "polls";
 
@@ -43,6 +46,22 @@ export default function UserDetailScreen({ route, navigation }: any) {
   const [modalVisible, setModalVisible] = useState(false);
 
   const [activeTab, setActiveTab] = useState<TabType>("posts");
+
+  const { mutedIds } = useMutedUsers();
+  const isMuted = mutedIds.has(userId);
+  const [unmuting, setUnmuting] = useState(false);
+
+  const handleUnmute = async () => {
+    if (unmuting) return;
+    setUnmuting(true);
+    try {
+      await unmuteUser(userId);
+    } catch (e: any) {
+      Alert.alert("Sessizden çıkarılamadı", describeMuteError(e));
+    } finally {
+      setUnmuting(false);
+    }
+  };
 
   useEffect(() => {
     const fetchUser = async () => {
@@ -184,6 +203,23 @@ export default function UserDetailScreen({ route, navigation }: any) {
                 {user.faculty ? `${user.faculty} • ` : ""}
                 Dokuz Eylül Üniversitesi
               </Text>
+
+              {isMuted && (
+                <View style={styles.mutedPill}>
+                  <Ionicons name="volume-mute" size={14} color="#fff" />
+                  <Text style={styles.mutedPillText}>Sessizde</Text>
+                  <View style={styles.mutedPillDivider} />
+                  <TouchableOpacity
+                    onPress={handleUnmute}
+                    disabled={unmuting}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.mutedPillAction}>
+                      {unmuting ? "..." : "Sessizden çıkar"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </LinearGradient>
 
             {/* STATS CARD (Gönderi/Fotoğraf/Anket) */}
@@ -679,6 +715,32 @@ const styles = StyleSheet.create({
     marginTop: 4,
     textAlign: "center",
     paddingHorizontal: 18,
+  },
+
+  mutedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginTop: 12,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.18)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.3)",
+  },
+  mutedPillText: { color: "#fff", fontSize: 13, fontWeight: "700" },
+  mutedPillDivider: {
+    width: 1,
+    height: 14,
+    backgroundColor: "rgba(255,255,255,0.4)",
+    marginHorizontal: 2,
+  },
+  mutedPillAction: {
+    color: "#fff",
+    fontSize: 13,
+    fontWeight: "800",
+    textDecorationLine: "underline",
   },
 
   /* STATS CARD */

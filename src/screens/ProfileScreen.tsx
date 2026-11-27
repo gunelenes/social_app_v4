@@ -25,6 +25,7 @@ import * as ImagePicker from "expo-image-picker";
 
 import { auth, db, storage } from "../firebase/firebaseConfig";
 import { subscribeMyProfilePosts, votePollSingleChoice } from "../firebase/posts";
+import MutedUsersSheet from "../components/MutedUsersSheet";
 
 import {
   doc,
@@ -58,6 +59,9 @@ export default function ProfileScreen({ navigation }: any) {
   const [editBio, setEditBio] = useState("");
   const [editPhotoUrl, setEditPhotoUrl] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // Sessize alınanlar listesi
+  const [mutedSheetVisible, setMutedSheetVisible] = useState(false);
   const [pickingPhoto, setPickingPhoto] = useState(false);
 
   useLayoutEffect(() => {
@@ -287,7 +291,13 @@ export default function ProfileScreen({ navigation }: any) {
             <View style={styles.headerTop}>
               <View style={{ width: 40 }} />
               <Text style={styles.headerTitle}>Profil</Text>
-              <TouchableOpacity style={styles.settingsButton} onPress={() => {}}>
+              <TouchableOpacity
+                style={styles.settingsButton}
+                onPress={() => setMutedSheetVisible(true)}
+                activeOpacity={0.7}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Ayarlar: Sessize alınanlar"
+              >
                 <Ionicons name="settings-outline" size={24} color="#fff" />
               </TouchableOpacity>
             </View>
@@ -632,6 +642,11 @@ export default function ProfileScreen({ navigation }: any) {
           </TouchableWithoutFeedback>
         </KeyboardAvoidingView>
       </Modal>
+
+      <MutedUsersSheet
+        visible={mutedSheetVisible}
+        onClose={() => setMutedSheetVisible(false)}
+      />
     </View>
   );
 }
@@ -863,7 +878,6 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontSize: 20, fontWeight: "700", color: "#fff" },
   settingsButton: {
-    opacity:0,
     width: 40,
     height: 40,
     borderRadius: 20,
