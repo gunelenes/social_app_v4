@@ -1,4 +1,4 @@
-import { useEffect, useState, useLayoutEffect } from "react";
+import { useEffect, useMemo, useState, useLayoutEffect } from "react";
 import {
   FlatList,
   Image,
@@ -18,6 +18,7 @@ import {
 } from "firebase/firestore";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { useSafety } from "../context/SafetyContext";
 
 type InboxItem = {
   id: string;
@@ -34,6 +35,13 @@ export default function MessagesScreen({ navigation }: any) {
   const [items, setItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [userPhotos, setUserPhotos] = useState<Record<string, string | null>>({});
+  const { isBlockedEitherWay } = useSafety();
+
+  // Engellenen / beni engelleyen kişilerle olan sohbetler listede görünmez
+  const visibleItems = useMemo(
+    () => items.filter((i) => !isBlockedEitherWay(i.otherUserId)),
+    [items, isBlockedEitherWay]
+  );
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -166,12 +174,12 @@ export default function MessagesScreen({ navigation }: any) {
       ) : (
         <>
           <FlatList
-            data={items}
+            data={visibleItems}
             keyExtractor={(item) => item.id}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={[
               styles.listContent,
-              items.length === 0 && styles.listContentEmpty,
+              visibleItems.length === 0 && styles.listContentEmpty,
             ]}
             renderItem={({ item }) => (
               <TouchableOpacity
@@ -225,7 +233,7 @@ export default function MessagesScreen({ navigation }: any) {
           />
 
           {/* FAB - Yeni Mesaj */}
-          {items.length > 0 && (
+          {visibleItems.length > 0 && (
             <TouchableOpacity
               style={styles.fab}
               onPress={() => navigation.navigate("UserSearch")}

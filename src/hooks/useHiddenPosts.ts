@@ -1,19 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { HiddenPost, subscribeHiddenPosts } from "../firebase/reports";
+import { useSafety } from "../context/SafetyContext";
 
 /**
- * Giriş yapan kullanıcının şikayet ederek gizlediği paylaşımları gerçek zamanlı dinler.
- * Akışlar `hiddenIds` ile istemci tarafında filtreleme yapar.
+ * Giriş yapan kullanıcının şikayet ederek gizlediği paylaşımlar.
+ * Abonelik SafetyProvider'da tek sefer açılır; bu hook yalnızca okur.
  */
 export function useHiddenPosts() {
-  const [hiddenList, setHiddenList] = useState<HiddenPost[]>([]);
-
-  useEffect(() => subscribeHiddenPosts(setHiddenList), []);
-
-  const hiddenIds = useMemo(
-    () => new Set(hiddenList.map((h) => h.post_id)),
-    [hiddenList]
-  );
-
-  return { hiddenIds, hiddenList };
+  const { hiddenPostIds, hiddenList } = useSafety();
+  return { hiddenIds: hiddenPostIds, hiddenList };
 }

@@ -16,12 +16,14 @@ import { db, auth } from "../firebase/firebaseConfig";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { useSafety } from "../context/SafetyContext";
 
 export default function UserSearchScreen({ navigation }: any) {
   const [search, setSearch] = useState("");
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const currentUserId = auth.currentUser?.uid;
+  const { isBlockedEitherWay } = useSafety();
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -61,8 +63,11 @@ export default function UserSearchScreen({ navigation }: any) {
     fetchUsers();
   }, [currentUserId]);
 
-  const filteredUsers = users.filter((u) =>
-    u.username?.toLowerCase().includes(search.toLowerCase())
+  // Engellenen / beni engelleyen kullanıcılar aramada görünmez
+  const filteredUsers = users.filter(
+    (u) =>
+      !isBlockedEitherWay(u.id) &&
+      u.username?.toLowerCase().includes(search.toLowerCase())
   );
 
   const EmptyState = () => (

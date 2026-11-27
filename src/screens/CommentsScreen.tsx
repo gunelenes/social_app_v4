@@ -1,4 +1,4 @@
-import { useEffect, useState, useLayoutEffect } from "react";
+import { useEffect, useMemo, useState, useLayoutEffect } from "react";
 import {
   FlatList,
   StyleSheet,
@@ -21,6 +21,7 @@ import {
 import { auth } from "../firebase/firebaseConfig";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { useSafety } from "../context/SafetyContext";
 
 export default function CommentsModal({ route, navigation }: any) {
   const { postId } = route.params;
@@ -28,6 +29,13 @@ export default function CommentsModal({ route, navigation }: any) {
   const [text, setText] = useState("");
   const [comments, setComments] = useState<any[]>([]);
   const [isSending, setIsSending] = useState(false);
+  const { isUserHidden } = useSafety();
+
+  // Sessize alınan / engellenen kullanıcıların yorumları gösterilmez
+  const visibleComments = useMemo(
+    () => comments.filter((c) => !isUserHidden(c.user_id)),
+    [comments, isUserHidden]
+  );
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -117,7 +125,7 @@ export default function CommentsModal({ route, navigation }: any) {
           <View style={styles.flex}>
             {/* Comments List */}
             <FlatList
-              data={comments}
+              data={visibleComments}
               keyExtractor={(i) => i.id}
               contentContainerStyle={styles.listContent}
               showsVerticalScrollIndicator={false}

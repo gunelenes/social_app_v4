@@ -24,6 +24,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { doc, onSnapshot } from "firebase/firestore";
+import { useSafety } from "../context/SafetyContext";
 
 export default function ChatScreen({ route, navigation }: any) {
   const currentUser = auth.currentUser;
@@ -43,6 +44,11 @@ export default function ChatScreen({ route, navigation }: any) {
   const typingTimer = useRef<any>(null);
   const isTyping = useRef<boolean>(false);
   const flatListRef = useRef<FlatList>(null);
+
+  // İki taraftan biri engellediyse mesajlaşma kapalı (asıl koruma Firestore kuralında)
+  const { blockedIds, isBlockedEitherWay } = useSafety();
+  const chatBlocked = isBlockedEitherWay(otherUserId);
+  const iBlocked = !!otherUserId && blockedIds.has(otherUserId);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -100,7 +106,7 @@ export default function ChatScreen({ route, navigation }: any) {
       return;
     }
 
-    if (!otherUserId) return;
+    if (!otherUserId || chatBlocked) return;
 
     (async () => {
       try {
@@ -114,7 +120,7 @@ export default function ChatScreen({ route, navigation }: any) {
         console.error("❌ ensureDirectChat error:", e);
       }
     })();
-  }, [currentUser?.uid, otherUserId, routeChatId]);
+  }, [currentUser?.uid, otherUserId, routeChatId, chatBlocked]);
 
   useEffect(() => {
     if (!chatId) return;
@@ -149,7 +155,7 @@ export default function ChatScreen({ route, navigation }: any) {
   };
 
   const onSend = async () => {
-    if (!text.trim()) return;
+    if (!text.trim() || chatBlocked) return;
 
     if (!chatId || !currentUser || !otherUserId) {
       Alert.alert("Hata", "Sohbet hazır değil");
@@ -282,7 +288,16 @@ export default function ChatScreen({ route, navigation }: any) {
           </View>
         </TouchableWithoutFeedback>
 
-        {/* Input Section */}
+        {chatBlocked ? (
+          <View style={styles.blockedBanner}>
+            <Ionicons name="ban-outline" size={18} color="#64748b" />
+            <Text style={styles.blockedBannerText}>
+              {iBlocked
+                ? "Bu kişiyi engelledin. Mesajlaşmak için Ayarlar → Engellenenler'den engeli kaldırabilirsin."
+                : "Bu kişiyle mesajlaşamazsın."}
+            </Text>
+          </View>
+        ) : (
         <View style={styles.inputContainer}>
           <View style={styles.inputWrapper}>
             <TextInput
@@ -319,12 +334,25 @@ export default function ChatScreen({ route, navigation }: any) {
             </TouchableOpacity>
           </View>
         </View>
+        )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  blockedBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    margin: 12,
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: "#f1f5f9",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+  blockedBannerText: { flex: 1, fontSize: 14, color: "#475569", fontWeight: "600" },
   container: {
     flex: 1,
     backgroundColor: "#f5f7fa",

@@ -1,19 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { MutedUser, subscribeMutedUsers } from "../firebase/mutes";
+import { useSafety } from "../context/SafetyContext";
 
 /**
- * Giriş yapan kullanıcının sessize aldığı hesapları gerçek zamanlı dinler.
- * Akışlar `mutedIds` ile istemci tarafında filtreleme yapar.
+ * Giriş yapan kullanıcının sessize aldığı hesaplar.
+ * Abonelik SafetyProvider'da tek sefer açılır; bu hook yalnızca okur.
  */
 export function useMutedUsers() {
-  const [mutedList, setMutedList] = useState<MutedUser[]>([]);
-
-  useEffect(() => subscribeMutedUsers(setMutedList), []);
-
-  const mutedIds = useMemo(
-    () => new Set(mutedList.map((m) => m.muted_user_id)),
-    [mutedList]
-  );
-
+  const { mutedIds, mutedList } = useSafety();
   return { mutedIds, mutedList };
 }

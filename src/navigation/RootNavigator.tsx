@@ -12,10 +12,17 @@ import CreateListingScreen from "../screens/CreateListingScreen";
 import UserDetailScreen from "../screens/UserDetailScreen";
 import FacultyFeedScreen from "../screens/FacultyFeedScreen";
 import FacultyCreatePostScreen from "../screens/FacultyCreatePostScreen";
+import SettingsScreen from "../screens/SettingsScreen";
+import BlockedUsersScreen from "../screens/BlockedUsersScreen";
+import MutedUsersScreen from "../screens/MutedUsersScreen";
+import HiddenPostsScreen from "../screens/HiddenPostsScreen";
+import DeleteAccountScreen from "../screens/DeleteAccountScreen";
+import { SafetyProvider } from "../context/SafetyContext";
 const Stack = createNativeStackNavigator();
 
 export default function RootNavigator() {
   return (
+    <SafetyProvider>
     <Stack.Navigator>
     
     
@@ -94,6 +101,14 @@ export default function RootNavigator() {
         component={EditListingScreen}
         options={{ title: "İlanı Düzenle" }}
       />
+
+      {/* ---------------- SETTINGS ---------------- */}
+      <Stack.Screen name="Settings" component={SettingsScreen} />
+      <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
+      <Stack.Screen name="MutedUsers" component={MutedUsersScreen} />
+      <Stack.Screen name="HiddenPosts" component={HiddenPostsScreen} />
+      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
     </Stack.Navigator>
+    </SafetyProvider>
   );
 }

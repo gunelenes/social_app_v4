@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { describeMuteError, muteUser, unmuteUser } from "../firebase/mutes";
+import { blockUser, describeBlockError } from "../firebase/blocks";
 import {
   PostCollection,
   REPORT_NOTE_MAX,
@@ -129,6 +130,34 @@ export default function PostOptionsSheet({
     }
   };
 
+  const confirmBlock = (target: SheetPost, afterClose: boolean) => {
+    const name = target.username ?? "kullanıcı";
+    Alert.alert(
+      `@${name} engellensin mi?`,
+      "Paylaşımlarını ve yorumlarını görmezsin; o da seni göremez ve sana mesaj atamaz. Engellendiğini bilmez. İstediğin zaman Ayarlar'dan kaldırabilirsin.",
+      [
+        { text: "Vazgeç", style: "cancel" },
+        {
+          text: "Engelle",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await blockUser(target);
+              if (!afterClose) onClose();
+              setTimeout(
+                () => Alert.alert(`@${name} engellendi`, "Artık birbirinizin içeriklerini görmeyeceksiniz."),
+                afterClose ? 0 : ALERT_DELAY_MS
+              );
+            } catch (e: any) {
+              console.error("[block] Engelleme hatası:", e);
+              Alert.alert("Kullanıcı engellenemedi", describeBlockError(e));
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handlePickReason = (key: ReportReason) => {
     setReason(key);
     setStep("note");
@@ -142,7 +171,14 @@ export default function PostOptionsSheet({
       await reportPost({ post: target, postCollection, reason, note });
       onClose();
       setTimeout(() => {
-        const buttons: any[] = [{ text: "Tamam" }];
+        const buttons: any[] = [
+          {
+            text: `@${target.username ?? "kullanıcı"} adlı kullanıcıyı engelle`,
+            style: "destructive",
+            onPress: () => confirmBlock(target, true),
+          },
+          { text: "Tamam" },
+        ];
         if (!isMuted) {
           buttons.unshift({
             text: `@${target.username ?? "kullanıcı"} adlı kullanıcıyı sessize al`,
@@ -234,6 +270,23 @@ export default function PostOptionsSheet({
           </View>
         </TouchableOpacity>
       )}
+
+      <TouchableOpacity
+        style={[styles.option, styles.reportOption]}
+        activeOpacity={0.7}
+        onPress={() => post && confirmBlock(post, false)}
+        disabled={busy}
+      >
+        <View style={[styles.optionIcon, styles.reportIcon]}>
+          <Ionicons name="ban-outline" size={22} color="#ef4444" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.optionTitle, styles.reportTitle]}>@{username} adlı kullanıcıyı engelle</Text>
+          <Text style={styles.optionSubtitle}>
+            Birbirinizi göremez, mesajlaşamazsınız. Bundan haberi olmaz.
+          </Text>
+        </View>
+      </TouchableOpacity>
 
       <TouchableOpacity
         style={[styles.option, styles.reportOption]}

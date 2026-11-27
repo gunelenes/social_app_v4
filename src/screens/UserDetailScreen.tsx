@@ -26,8 +26,9 @@ import {
 } from "firebase/firestore";
 import { db, auth } from "../firebase/firebaseConfig";
 import { votePollSingleChoice } from "../firebase/posts";
-import { describeMuteError, unmuteUser } from "../firebase/mutes";
-import { useMutedUsers } from "../hooks/useMutedUsers";
+import { describeMuteError, muteUser, unmuteUser } from "../firebase/mutes";
+import { blockUser, describeBlockError, unblockUser } from "../firebase/blocks";
+import { useSafety } from "../context/SafetyContext";
 
 type TabType = "posts" | "files" | "notes" | "polls";
 
@@ -47,9 +48,74 @@ export default function UserDetailScreen({ route, navigation }: any) {
 
   const [activeTab, setActiveTab] = useState<TabType>("posts");
 
-  const { mutedIds } = useMutedUsers();
+  const { mutedIds, blockedIds, blockedByIds } = useSafety();
   const isMuted = mutedIds.has(userId);
+  const iBlocked = blockedIds.has(userId);
+  const blockedMe = blockedByIds.has(userId);
+  // Engel varsa (iki yönden biri) paylaşımlar ve istatistikler gösterilmez
+  const profileHidden = iBlocked || blockedMe;
+  const isMe = auth.currentUser?.uid === userId;
   const [unmuting, setUnmuting] = useState(false);
+  const [unblocking, setUnblocking] = useState(false);
+
+  const blockTarget = () => ({
+    user_id: userId,
+    username: user?.username,
+    profile_photo_url: user?.photo_url,
+  });
+
+  const handleUnblock = async () => {
+    if (unblocking) return;
+    setUnblocking(true);
+    try {
+      await unblockUser(userId);
+    } catch (e: any) {
+      Alert.alert("Engel kaldırılamadı", describeBlockError(e));
+    } finally {
+      setUnblocking(false);
+    }
+  };
+
+  const confirmBlock = () => {
+    const name = user?.username ?? "kullanıcı";
+    Alert.alert(
+      `@${name} engellensin mi?`,
+      "Paylaşımlarını ve yorumlarını görmezsin; o da seni göremez ve sana mesaj atamaz. Engellendiğini bilmez.",
+      [
+        { text: "Vazgeç", style: "cancel" },
+        {
+          text: "Engelle",
+          style: "destructive",
+          onPress: () =>
+            blockUser(blockTarget()).catch((e) =>
+              Alert.alert("Kullanıcı engellenemedi", describeBlockError(e))
+            ),
+        },
+      ]
+    );
+  };
+
+  // Başlıktaki ⋯ menüsü (Android Alert en fazla 3 buton gösterir)
+  const openProfileOptions = () => {
+    const muteButton = isMuted
+      ? { text: "Sessizden çıkar", onPress: handleUnmute }
+      : {
+          text: "Sessize al",
+          onPress: () =>
+            muteUser(blockTarget()).catch((e) =>
+              Alert.alert("Kullanıcı sessize alınamadı", describeMuteError(e))
+            ),
+        };
+    const blockButton = iBlocked
+      ? { text: "Engeli kaldır", onPress: handleUnblock }
+      : { text: "Engelle", style: "destructive" as const, onPress: confirmBlock };
+
+    Alert.alert(`@${user?.username ?? "kullanıcı"}`, undefined, [
+      muteButton,
+      blockButton,
+      { text: "Vazgeç", style: "cancel" },
+    ]);
+  };
 
   const handleUnmute = async () => {
     if (unmuting) return;
@@ -152,7 +218,7 @@ export default function UserDetailScreen({ route, navigation }: any) {
       <StatusBar barStyle="light-content" />
 
       <FlatList
-        data={filteredPosts}
+        data={profileHidden ? [] : filteredPosts}
         numColumns={3}
         keyExtractor={(i) => i.id}
         showsVerticalScrollIndicator={false}
@@ -176,7 +242,18 @@ export default function UserDetailScreen({ route, navigation }: any) {
 
                   <Text style={styles.profileTitle}>Profil</Text>
 
-                  <View style={{ width: 40 }} />
+                  {isMe ? (
+                    <View style={{ width: 40 }} />
+                  ) : (
+                    <TouchableOpacity
+                      style={styles.topIconBtn}
+                      onPress={openProfileOptions}
+                      activeOpacity={0.7}
+                      accessibilityLabel="Profil seçenekleri"
+                    >
+                      <Ionicons name="ellipsis-horizontal" size={22} color="#fff" />
+                    </TouchableOpacity>
+                  )}
                 </View>
               </SafeAreaView>
 
@@ -195,16 +272,35 @@ export default function UserDetailScreen({ route, navigation }: any) {
 
               <Text style={styles.usernameBig}>@{user.username}</Text>
 
-              <Text style={styles.subText}>
-                {user.bio || "DEÜ Öğrencisi 🎓 jikkkhcx"}
-              </Text>
+              {!blockedMe && (
+                <Text style={styles.subText}>
+                  {user.bio || "DEÜ Öğrencisi 🎓 jikkkhcx"}
+                </Text>
+              )}
 
               <Text style={styles.subTextLight}>
                 {user.faculty ? `${user.faculty} • ` : ""}
                 Dokuz Eylül Üniversitesi
               </Text>
 
-              {isMuted && (
+              {iBlocked && (
+                <View style={styles.mutedPill}>
+                  <Ionicons name="ban-outline" size={14} color="#fff" />
+                  <Text style={styles.mutedPillText}>Engelledin</Text>
+                  <View style={styles.mutedPillDivider} />
+                  <TouchableOpacity
+                    onPress={handleUnblock}
+                    disabled={unblocking}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  >
+                    <Text style={styles.mutedPillAction}>
+                      {unblocking ? "..." : "Engeli kaldır"}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {isMuted && !iBlocked && (
                 <View style={styles.mutedPill}>
                   <Ionicons name="volume-mute" size={14} color="#fff" />
                   <Text style={styles.mutedPillText}>Sessizde</Text>
@@ -222,6 +318,20 @@ export default function UserDetailScreen({ route, navigation }: any) {
               )}
             </LinearGradient>
 
+            {profileHidden ? (
+              <View style={styles.hiddenCard}>
+                <Ionicons name="lock-closed-outline" size={36} color="#94a3b8" />
+                <Text style={styles.hiddenTitle}>
+                  {iBlocked ? "Bu kullanıcıyı engelledin" : "Bu profil görüntülenemiyor"}
+                </Text>
+                <Text style={styles.hiddenText}>
+                  {iBlocked
+                    ? "Paylaşımlarını görmek için engeli kaldırman gerekiyor."
+                    : "Bu kullanıcının paylaşımlarını şu an göremezsin."}
+                </Text>
+              </View>
+            ) : (
+            <>
             {/* STATS CARD (Gönderi/Fotoğraf/Anket) */}
             <View style={styles.statsCard}>
               <View style={styles.statItem}>
@@ -276,13 +386,15 @@ export default function UserDetailScreen({ route, navigation }: any) {
 
             {/* Grid üst boşluk */}
             <View style={{ height: 10 }} />
+            </>
+            )}
           </>
         }
         renderItem={({ item, index }) => (
           <GridItem post={item} onPress={openPostDetail} index={index} />
         )}
         ListEmptyComponent={
-          !loading ? (
+          !loading && !profileHidden ? (
             <View style={styles.emptyState}>
               <View style={styles.emptyIcon}>
                 <LinearGradient
@@ -716,6 +828,20 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingHorizontal: 18,
   },
+
+  hiddenCard: {
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 18,
+    marginTop: 18,
+    padding: 24,
+    borderRadius: 20,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#f1f5f9",
+  },
+  hiddenTitle: { fontSize: 16, fontWeight: "800", color: "#1e293b", textAlign: "center" },
+  hiddenText: { fontSize: 14, color: "#64748b", textAlign: "center" },
 
   mutedPill: {
     flexDirection: "row",

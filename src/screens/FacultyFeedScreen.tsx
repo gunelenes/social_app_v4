@@ -22,8 +22,7 @@ import {
 } from "../firebase/facultyPosts";
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
-import { useMutedUsers } from "../hooks/useMutedUsers";
-import { useHiddenPosts } from "../hooks/useHiddenPosts";
+import { useSafety } from "../context/SafetyContext";
 
 export default function FacultyFeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -34,18 +33,17 @@ export default function FacultyFeedScreen({ navigation }: any) {
   const [optionsPost, setOptionsPost] = useState<any>(null);
   // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
   const [optionsMuted, setOptionsMuted] = useState(false);
-  const { mutedIds } = useMutedUsers();
-  const { hiddenIds } = useHiddenPosts();
+  const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
 
   const openPostOptions = (post: any) => {
     setOptionsMuted(mutedIds.has(post.user_id));
     setOptionsPost(post);
   };
 
-  // Sessize alınan kullanıcıların ve şikayet edilen paylaşımlar yalnızca bu kullanıcının akışından gizlenir
+  // Sessize alınan / engellenen kullanıcıların ve şikayet edilen paylaşımlar yalnızca bu kullanıcının akışından gizlenir
   const visiblePosts = useMemo(
-    () => posts.filter((p) => !mutedIds.has(p.user_id) && !hiddenIds.has(p.id)),
-    [posts, mutedIds, hiddenIds]
+    () => posts.filter((p) => !isUserHidden(p.user_id) && !hiddenPostIds.has(p.id)),
+    [posts, isUserHidden, hiddenPostIds]
   );
 
   const handleGoBack = () => navigation.navigate("MainTabs", { screen: "Feed" });
@@ -166,7 +164,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
           const totalVotes = pollOptions.reduce((s: number, o: any) => s + (o.votes || 0), 0);
           const maxVotes = Math.max(...pollOptions.map((o: any) => o.votes || 0), 0);
           const comments = (commentsMap[item.id] ?? []).filter(
-            (c) => !mutedIds.has(c.user_id)
+            (c) => !isUserHidden(c.user_id)
           );
           const isMyPost = item.user_id === auth.currentUser?.uid;
 

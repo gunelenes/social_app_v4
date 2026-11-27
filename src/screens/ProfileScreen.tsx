@@ -25,7 +25,6 @@ import * as ImagePicker from "expo-image-picker";
 
 import { auth, db, storage } from "../firebase/firebaseConfig";
 import { subscribeMyProfilePosts, votePollSingleChoice } from "../firebase/posts";
-import MutedUsersSheet from "../components/MutedUsersSheet";
 
 import {
   doc,
@@ -41,7 +40,7 @@ type TabType = "posts" | "files" | "notes" | "polls";
 const { width, height } = Dimensions.get("window");
 const GRID_ITEM_SIZE = (width - 52) / 3;
 
-export default function ProfileScreen({ navigation }: any) {
+export default function ProfileScreen({ navigation, route }: any) {
   const [activeTab, setActiveTab] = useState<TabType>("posts");
   const [posts, setPosts] = useState<any[]>([]);
   const [selectedPost, setSelectedPost] = useState<any>(null);
@@ -60,8 +59,6 @@ export default function ProfileScreen({ navigation }: any) {
   const [editPhotoUrl, setEditPhotoUrl] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Sessize alınanlar listesi
-  const [mutedSheetVisible, setMutedSheetVisible] = useState(false);
   const [pickingPhoto, setPickingPhoto] = useState(false);
 
   useLayoutEffect(() => {
@@ -176,6 +173,14 @@ export default function ProfileScreen({ navigation }: any) {
     setEditPhotoUrl(profilePhotoUrl);
     setEditModalVisible(true);
   };
+
+  // Ayarlar → "Profili düzenle" bu ekrana openEdit parametresiyle döner
+  useEffect(() => {
+    if (route?.params?.openEdit) {
+      openEditProfile();
+      navigation.setParams({ openEdit: undefined });
+    }
+  }, [route?.params?.openEdit]);
 
   const pickAndUploadAvatar = async () => {
     const user = auth.currentUser;
@@ -293,10 +298,10 @@ export default function ProfileScreen({ navigation }: any) {
               <Text style={styles.headerTitle}>Profil</Text>
               <TouchableOpacity
                 style={styles.settingsButton}
-                onPress={() => setMutedSheetVisible(true)}
+                onPress={() => navigation.navigate("Settings")}
                 activeOpacity={0.7}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityLabel="Ayarlar: Sessize alınanlar"
+                accessibilityLabel="Ayarlar"
               >
                 <Ionicons name="settings-outline" size={24} color="#fff" />
               </TouchableOpacity>
@@ -643,10 +648,6 @@ export default function ProfileScreen({ navigation }: any) {
         </KeyboardAvoidingView>
       </Modal>
 
-      <MutedUsersSheet
-        visible={mutedSheetVisible}
-        onClose={() => setMutedSheetVisible(false)}
-      />
     </View>
   );
 }
