@@ -19,6 +19,7 @@ import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestor
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import { useMutedUsers } from "../hooks/useMutedUsers";
+import { useHiddenPosts } from "../hooks/useHiddenPosts";
 
 export default function FeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -28,16 +29,17 @@ export default function FeedScreen({ navigation }: any) {
   // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
   const [optionsMuted, setOptionsMuted] = useState(false);
   const { mutedIds } = useMutedUsers();
+  const { hiddenIds } = useHiddenPosts();
 
   const openPostOptions = (post: any) => {
     setOptionsMuted(mutedIds.has(post.user_id));
     setOptionsPost(post);
   };
 
-  // Sessize alınan kullanıcıların paylaşımları yalnızca bu kullanıcının akışından gizlenir
+  // Sessize alınan kullanıcıların ve şikayet edilen paylaşımlar yalnızca bu kullanıcının akışından gizlenir
   const visiblePosts = useMemo(
-    () => posts.filter((p) => !mutedIds.has(p.user_id)),
-    [posts, mutedIds]
+    () => posts.filter((p) => !mutedIds.has(p.user_id) && !hiddenIds.has(p.id)),
+    [posts, mutedIds, hiddenIds]
   );
 
   // 1. Profil Tıklama Mantığı: Sadece başkasıysa yeni sayfaya git
@@ -305,6 +307,7 @@ export default function FeedScreen({ navigation }: any) {
 
       <PostOptionsSheet
         post={optionsPost}
+        postCollection="posts"
         isMuted={optionsMuted}
         onClose={() => setOptionsPost(null)}
       />

@@ -1,25 +1,44 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { describeMuteError, muteUser, unmuteUser } from "../firebase/mutes";
+import {
+  PostCollection,
+  REPORT_NOTE_MAX,
+  REPORT_REASONS,
+  ReportReason,
+  describeReportError,
+  reportPost,
+} from "../firebase/reports";
 
 type SheetPost = {
+  id: string;
   user_id: string;
   username?: string;
   profile_photo_url?: string;
+  type?: string;
+  text?: string;
+  image_url?: string;
+  file_url?: string;
+  faculty?: string;
 };
 
 type Props = {
   post: SheetPost | null;
+  /** Paylaşımın bulunduğu koleksiyon; şikayet kaydında kullanılır. */
+  postCollection: PostCollection;
   /**
    * Paylaşım sahibi zaten sessizde mi? Ekran bu değeri menü açıldığı anda
    * hesaplayıp sabit tutmalı; aksi halde sessize alınca menü kapanırken
@@ -29,14 +48,39 @@ type Props = {
   onClose: () => void;
 };
 
+type Step = "menu" | "reason" | "note";
+
+// iOS'ta modal kapanırken açılan Alert yutulabiliyor; kapanış animasyonunu bekle.
+const ALERT_DELAY_MS = 350;
+
 /**
- * Akış kartlarındaki "⋯" menüsü. Şimdilik tek seçenek: kullanıcıyı sessize al
- * (zaten sessizdeyse: Geri Al / Tamam).
- * İleride "Şikayet Et" gibi seçenekler buraya eklenebilir.
+ * Akış kartlarındaki "⋯" menüsü: kullanıcıyı sessize al ve paylaşımı şikayet et.
  */
-export default function PostOptionsSheet({ post, isMuted = false, onClose }: Props) {
+export default function PostOptionsSheet({
+  post,
+  postCollection,
+  isMuted = false,
+  onClose,
+}: Props) {
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<Step>("menu");
+  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [note, setNote] = useState("");
   const username = post?.username ?? "kullanıcı";
+
+  // Her yeni paylaşım için menü baştan başlar.
+  useEffect(() => {
+    if (post) {
+      setStep("menu");
+      setReason(null);
+      setNote("");
+    }
+  }, [post?.id]);
+
+  const handleClose = () => {
+    if (busy) return;
+    onClose();
+  };
 
   const handleUnmute = async () => {
     if (!post || busy) return;
@@ -59,7 +103,6 @@ export default function PostOptionsSheet({ post, isMuted = false, onClose }: Pro
     try {
       await muteUser(target);
       onClose();
-      // iOS'ta modal kapanırken açılan Alert yutulabiliyor; kapanış animasyonunu bekle.
       setTimeout(() => {
         Alert.alert(
           `@${target.username ?? "kullanıcı"} sessize alındı`,
@@ -77,7 +120,7 @@ export default function PostOptionsSheet({ post, isMuted = false, onClose }: Pro
             { text: "Tamam" },
           ]
         );
-      }, 350);
+      }, ALERT_DELAY_MS);
     } catch (e: any) {
       console.error("[mute] Sessize alma hatası:", e);
       Alert.alert("Kullanıcı sessize alınamadı", describeMuteError(e));
@@ -86,91 +129,223 @@ export default function PostOptionsSheet({ post, isMuted = false, onClose }: Pro
     }
   };
 
+  const handlePickReason = (key: ReportReason) => {
+    setReason(key);
+    setStep("note");
+  };
+
+  const handleSubmitReport = async () => {
+    if (!post || !reason || busy) return;
+    const target = post;
+    setBusy(true);
+    try {
+      await reportPost({ post: target, postCollection, reason, note });
+      onClose();
+      setTimeout(() => {
+        const buttons: any[] = [{ text: "Tamam" }];
+        if (!isMuted) {
+          buttons.unshift({
+            text: `@${target.username ?? "kullanıcı"} adlı kullanıcıyı sessize al`,
+            onPress: () => {
+              muteUser(target).catch((err) =>
+                Alert.alert("Kullanıcı sessize alınamadı", describeMuteError(err))
+              );
+            },
+          });
+        }
+        Alert.alert(
+          "Şikayetin alındı",
+          "Teşekkürler. Bu paylaşımı artık akışında görmeyeceksin.",
+          buttons
+        );
+      }, ALERT_DELAY_MS);
+    } catch (e: any) {
+      console.error("[report] Şikayet hatası:", e);
+      Alert.alert("Şikayet gönderilemedi", describeReportError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const selectedReason = REPORT_REASONS.find((r) => r.key === reason);
+  const noteRequired = reason === "other";
+  const canSubmit = !!reason && (!noteRequired || note.trim().length > 0) && !busy;
+
+  const renderHeader = (title: string, onBack: () => void) => (
+    <View style={styles.stepHeader}>
+      <TouchableOpacity
+        onPress={onBack}
+        disabled={busy}
+        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        accessibilityLabel="Geri"
+      >
+        <Ionicons name="chevron-back" size={24} color="#1e293b" />
+      </TouchableOpacity>
+      <Text style={styles.stepTitle}>{title}</Text>
+      <View style={{ width: 24 }} />
+    </View>
+  );
+
+  const renderMenu = () => (
+    <>
+      {isMuted ? (
+        <View style={styles.option}>
+          <View style={styles.optionIcon}>
+            <Ionicons name="volume-mute" size={22} color="#667eea" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.optionTitle}>@{username} adlı kullanıcı sessize alındı</Text>
+            <Text style={styles.optionSubtitle}>
+              Paylaşımlarını akışında görmüyorsun. Bundan haberi yok.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.inlineUndo}
+            onPress={handleUnmute}
+            disabled={busy}
+            activeOpacity={0.7}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color="#667eea" />
+            ) : (
+              <Text style={styles.undoText}>Geri Al</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <TouchableOpacity
+          style={styles.option}
+          activeOpacity={0.7}
+          onPress={handleMute}
+          disabled={busy}
+        >
+          <View style={styles.optionIcon}>
+            {busy ? (
+              <ActivityIndicator size="small" color="#667eea" />
+            ) : (
+              <Ionicons name="volume-mute-outline" size={22} color="#667eea" />
+            )}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.optionTitle}>@{username} adlı kullanıcıyı sessize al</Text>
+            <Text style={styles.optionSubtitle}>
+              Paylaşımlarını akışında görmezsin. Bundan haberi olmaz.
+            </Text>
+          </View>
+        </TouchableOpacity>
+      )}
+
+      <TouchableOpacity
+        style={[styles.option, styles.reportOption]}
+        activeOpacity={0.7}
+        onPress={() => setStep("reason")}
+        disabled={busy}
+      >
+        <View style={[styles.optionIcon, styles.reportIcon]}>
+          <Ionicons name="flag-outline" size={22} color="#ef4444" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.optionTitle, styles.reportTitle]}>Paylaşımı şikayet et</Text>
+          <Text style={styles.optionSubtitle}>
+            Kimin şikayet ettiği paylaşan kişiye gösterilmez.
+          </Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color="#cbd5e1" />
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.cancelBtn} onPress={handleClose} activeOpacity={0.7}>
+        <Text style={styles.cancelText}>Vazgeç</Text>
+      </TouchableOpacity>
+    </>
+  );
+
+  const renderReasons = () => (
+    <>
+      {renderHeader("Neden şikayet ediyorsun?", () => setStep("menu"))}
+      {REPORT_REASONS.map((r) => (
+        <TouchableOpacity
+          key={r.key}
+          style={styles.reasonRow}
+          activeOpacity={0.7}
+          onPress={() => handlePickReason(r.key)}
+        >
+          <View style={{ flex: 1 }}>
+            <Text style={styles.reasonLabel}>{r.label}</Text>
+            <Text style={styles.reasonDescription}>{r.description}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color="#cbd5e1" />
+        </TouchableOpacity>
+      ))}
+    </>
+  );
+
+  const renderNote = () => (
+    <>
+      {renderHeader(selectedReason?.label ?? "Şikayet", () => setStep("reason"))}
+      <Text style={styles.noteHint}>
+        {noteRequired
+          ? "Lütfen sorunu kısaca açıkla."
+          : "İstersen ek bilgi yazabilirsin (isteğe bağlı)."}
+      </Text>
+      <TextInput
+        style={styles.noteInput}
+        value={note}
+        onChangeText={setNote}
+        placeholder="Açıklama"
+        placeholderTextColor="#94a3b8"
+        multiline
+        maxLength={REPORT_NOTE_MAX}
+        editable={!busy}
+        textAlignVertical="top"
+      />
+      <Text style={styles.noteCounter}>
+        {note.length}/{REPORT_NOTE_MAX}
+      </Text>
+
+      <TouchableOpacity
+        style={[styles.submitBtn, !canSubmit && styles.submitBtnDisabled]}
+        onPress={handleSubmitReport}
+        disabled={!canSubmit}
+        activeOpacity={0.8}
+      >
+        {busy ? (
+          <ActivityIndicator size="small" color="#fff" />
+        ) : (
+          <Text style={styles.submitText}>Şikayeti gönder</Text>
+        )}
+      </TouchableOpacity>
+    </>
+  );
+
   return (
     <Modal
       visible={!!post}
       transparent
       animationType="slide"
-      onRequestClose={onClose}
+      onRequestClose={() => {
+        // Android geri tuşu: önce bir önceki adıma dön
+        if (step === "note") setStep("reason");
+        else if (step === "reason") setStep("menu");
+        else handleClose();
+      }}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        style={styles.overlay}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         <TouchableOpacity
           style={styles.backdrop}
           activeOpacity={1}
-          onPress={onClose}
+          onPress={handleClose}
         />
 
         <SafeAreaView edges={["bottom"]} style={styles.sheet}>
           <View style={styles.handle} />
-
-          {isMuted ? (
-            <>
-              {/* Zaten sessizde: bilgi + Geri Al / Tamam */}
-              <View style={styles.option}>
-                <View style={styles.optionIcon}>
-                  <Ionicons name="volume-mute" size={22} color="#667eea" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.optionTitle}>@{username} adlı kullanıcı sessize alındı</Text>
-                  <Text style={styles.optionSubtitle}>
-                    Paylaşımlarını akışında görmüyorsun. Bundan haberi yok.
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.actionRow}>
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.undoBtn]}
-                  onPress={handleUnmute}
-                  disabled={busy}
-                  activeOpacity={0.7}
-                >
-                  {busy ? (
-                    <ActivityIndicator size="small" color="#667eea" />
-                  ) : (
-                    <Text style={styles.undoText}>Geri Al</Text>
-                  )}
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.actionBtn, styles.okBtn]}
-                  onPress={onClose}
-                  disabled={busy}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.okText}>Tamam</Text>
-                </TouchableOpacity>
-              </View>
-            </>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={styles.option}
-                activeOpacity={0.7}
-                onPress={handleMute}
-                disabled={busy}
-              >
-                <View style={styles.optionIcon}>
-                  {busy ? (
-                    <ActivityIndicator size="small" color="#667eea" />
-                  ) : (
-                    <Ionicons name="volume-mute-outline" size={22} color="#667eea" />
-                  )}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.optionTitle}>@{username} adlı kullanıcıyı sessize al</Text>
-                  <Text style={styles.optionSubtitle}>
-                    Paylaşımlarını akışında görmezsin. Bundan haberi olmaz.
-                  </Text>
-                </View>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.cancelBtn} onPress={onClose} activeOpacity={0.7}>
-                <Text style={styles.cancelText}>Vazgeç</Text>
-              </TouchableOpacity>
-            </>
-          )}
+          {step === "menu" && renderMenu()}
+          {step === "reason" && renderReasons()}
+          {step === "note" && renderNote()}
         </SafeAreaView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -221,6 +396,20 @@ const styles = StyleSheet.create({
   },
   optionTitle: { fontSize: 15, fontWeight: "700", color: "#1e293b" },
   optionSubtitle: { fontSize: 13, color: "#64748b", marginTop: 2 },
+  inlineUndo: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: "#f0f4ff",
+    borderWidth: 1,
+    borderColor: "#e0e7ff",
+    minWidth: 72,
+    alignItems: "center",
+  },
+  undoText: { fontSize: 14, fontWeight: "700", color: "#667eea" },
+  reportOption: { marginTop: 10, backgroundColor: "#fffafa", borderColor: "#fee2e2" },
+  reportIcon: { backgroundColor: "#fef2f2" },
+  reportTitle: { color: "#dc2626" },
   cancelBtn: {
     marginTop: 12,
     marginBottom: 8,
@@ -232,17 +421,46 @@ const styles = StyleSheet.create({
     borderColor: "#e0e7ff",
   },
   cancelText: { fontSize: 15, fontWeight: "700", color: "#667eea" },
-  actionRow: { flexDirection: "row", gap: 10, marginTop: 12, marginBottom: 8 },
-  actionBtn: {
-    flex: 1,
+  stepHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  stepTitle: { fontSize: 16, fontWeight: "800", color: "#1e293b" },
+  reasonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingHorizontal: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f1f5f9",
+  },
+  reasonLabel: { fontSize: 15, fontWeight: "600", color: "#1e293b" },
+  reasonDescription: { fontSize: 13, color: "#64748b", marginTop: 2 },
+  noteHint: { fontSize: 14, color: "#475569", marginBottom: 8 },
+  noteInput: {
+    minHeight: 100,
+    maxHeight: 180,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 15,
+    color: "#1e293b",
+    backgroundColor: "#f8fafc",
+  },
+  noteCounter: { alignSelf: "flex-end", fontSize: 12, color: "#94a3b8", marginTop: 4 },
+  submitBtn: {
+    marginTop: 12,
+    marginBottom: 8,
     padding: 14,
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
     minHeight: 48,
+    backgroundColor: "#ef4444",
   },
-  undoBtn: { backgroundColor: "#f0f4ff", borderWidth: 1, borderColor: "#e0e7ff" },
-  undoText: { fontSize: 15, fontWeight: "700", color: "#667eea" },
-  okBtn: { backgroundColor: "#667eea" },
-  okText: { fontSize: 15, fontWeight: "700", color: "#fff" },
+  submitBtnDisabled: { backgroundColor: "#fca5a5" },
+  submitText: { fontSize: 15, fontWeight: "700", color: "#fff" },
 });
