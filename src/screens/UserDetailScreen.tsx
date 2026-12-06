@@ -410,7 +410,7 @@ export default function UserDetailScreen({ route, navigation }: any) {
                 Bu sekmede görüntülenecek içerik bulunmuyor.
               </Text>
             </View>
-          ) : null
+          ) : undefined
         }
       />
 
