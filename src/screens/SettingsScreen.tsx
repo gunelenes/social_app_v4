@@ -9,7 +9,6 @@ import {
   APP_VERSION,
   COMMUNITY_GUIDELINES,
   PRIVACY_POLICY_URL,
-  SUPPORT_EMAIL,
 } from "../constants/appInfo";
 
 export default function SettingsScreen({ navigation }: any) {
@@ -71,15 +70,6 @@ export default function SettingsScreen({ navigation }: any) {
     }
   };
 
-  const handleReportProblem = () => {
-    if (!SUPPORT_EMAIL) {
-      Alert.alert("Sorun bildir", "Destek e-postası yakında eklenecek.");
-      return;
-    }
-    const subject = encodeURIComponent(`Uygulama geri bildirimi (v${APP_VERSION})`);
-    openUrlOrSoon(`mailto:${SUPPORT_EMAIL}?subject=${subject}`, "Sorun bildir");
-  };
-
   const handleGuidelines = () => {
     Alert.alert(
       "Topluluk kuralları",
@@ -111,6 +101,12 @@ export default function SettingsScreen({ navigation }: any) {
             subtitle="E-postana sıfırlama bağlantısı gönderilir"
             loading={sendingReset}
             onPress={handlePasswordReset}
+          />
+          <SettingsRow
+            icon="document-text-outline"
+            label="Taleplerim"
+            subtitle="E-posta veya şifre değişikliği talep et"
+            onPress={() => navigation.navigate("AccountRequests")}
             isLast
           />
         </SettingsSection>
@@ -142,7 +138,12 @@ export default function SettingsScreen({ navigation }: any) {
         </SettingsSection>
 
         <SettingsSection title="Destek ve hakkında">
-          <SettingsRow icon="bug-outline" label="Sorun bildir" onPress={handleReportProblem} />
+          <SettingsRow
+            icon="chatbubble-ellipses-outline"
+            label="Öneri ve şikayet"
+            subtitle="Görüşlerini yönetim ekibine ilet"
+            onPress={() => navigation.navigate("Feedback")}
+          />
           <SettingsRow icon="people-outline" label="Topluluk kuralları" onPress={handleGuidelines} />
           <SettingsRow
             icon="shield-checkmark-outline"

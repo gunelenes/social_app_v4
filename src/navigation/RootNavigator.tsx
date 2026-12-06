@@ -17,6 +17,8 @@ import BlockedUsersScreen from "../screens/BlockedUsersScreen";
 import MutedUsersScreen from "../screens/MutedUsersScreen";
 import HiddenPostsScreen from "../screens/HiddenPostsScreen";
 import DeleteAccountScreen from "../screens/DeleteAccountScreen";
+import FeedbackScreen from "../screens/FeedbackScreen";
+import AccountRequestsScreen from "../screens/AccountRequestsScreen";
 import { SafetyProvider } from "../context/SafetyContext";
 const Stack = createNativeStackNavigator();
 
@@ -108,6 +110,8 @@ export default function RootNavigator() {
       <Stack.Screen name="MutedUsers" component={MutedUsersScreen} />
       <Stack.Screen name="HiddenPosts" component={HiddenPostsScreen} />
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
+      <Stack.Screen name="Feedback" component={FeedbackScreen} />
+      <Stack.Screen name="AccountRequests" component={AccountRequestsScreen} />
     </Stack.Navigator>
     </SafetyProvider>
   );
