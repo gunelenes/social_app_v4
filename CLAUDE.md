@@ -1,0 +1,73 @@
+# CLAUDE.md
+
+Hops: üniversite öğrencileri için `.edu` doğrulamalı sosyal ağ. Repoda iki ayrı uygulama var:
+
+| Klasör | Ne | Teknoloji |
+|---|---|---|
+| `/` (kök) | Mobil uygulama | Expo SDK 58, React Native 0.88, React 19, TypeScript, Firebase JS SDK |
+| `admin-panel/` | Yönetim paneli (web) | Next.js 16 (App Router), Tailwind 4, Firebase Admin SDK |
+
+İkisi aynı Firebase projesini kullanır (`uni-social-4c698`). Kullanıcıya dönük metinler, yorumlar ve commit mesajları **Türkçe** yazılır.
+
+## Mobil uygulama
+
+```powershell
+npm install --legacy-peer-deps   # düz npm install peer çakışması verir
+npx expo start --tunnel           # telefonda Expo Go ile QR okut
+npx tsc --noEmit                  # tip kontrolü (test yok)
+```
+
+- Mağazadaki Expo Go yalnızca **en son SDK'yı** çalıştırır. SDK ile Expo Go uyuşmazsa uygulama QR okutunca hemen kapanır. Sürümleri `npx expo install --fix` ile hizala, `npx expo install --check` ile doğrula.
+- Kod `src/` altında: `screens/`, `firebase/` (Firestore erişimi), `navigation/` (`RootNavigator` = stack, `TabNavigator` = 5 sekme), `components/`, `context/SafetyContext` (engelleme, sessize alma, gizleme).
+- Yeni bir ayar ekranı eklerken `RootNavigator`'a ekranı ekle, `SettingsScreen`'e bir `SettingsRow` koy. Başlık stili mevcut ekranlardaki `navigation.setOptions` bloğuyla aynı olmalı.
+- `metro.config.js` ve `tsconfig.json`, `admin-panel/` klasörünü bilerek dışarıda bırakıyor. Bunu kaldırma, yoksa Metro Next.js dosyalarını paketlemeye çalışır.
+
+## Firestore
+
+**Güvenlik kuralları repoda değil, Firebase Console'da** (Firestore → Rules). İstemciden yeni bir koleksiyona yazan bir özellik eklenirse kullanıcıya eklemesi gereken kuralı ayrıca ver.
+
+Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
+
+| Koleksiyon | Sahip alanı | Tarih alanı |
+|---|---|---|
+| `users/{uid}` | (belge id) | `createdAt` |
+| `posts` | `user_id` | `created_date` |
+| `faculty_posts` | `user_id` | `created_at` |
+| `listings` | `uid` | `createdAt` |
+| `chats/{id}/messages` | `senderId` | `createdAt` |
+| `reports` | `reporter_id`, `post_owner_id` | `created_at` |
+| `blocks` | `blocker_id`, `blocked_id` | — |
+| `feedback` (öneri/şikayet) | `user_id` | `created_at` |
+| `account_requests` (hesap talepleri) | `user_id` | `created_at` |
+
+`feedback` ve `account_requests` kayıtlarını `src/firebase/support.ts` yazar. Kayıt durumunu (`status`) sadece admin değiştirir.
+
+## Admin paneli (`admin-panel/`)
+
+**Önce `admin-panel/AGENTS.md`'yi oku.** Next.js 16 eğitim verisindeki sürümden farklı. Kod yazmadan önce `admin-panel/node_modules/next/dist/docs/` altındaki ilgili rehbere bak.
+
+```powershell
+cd admin-panel
+npm install
+$env:FIREBASE_SERVICE_ACCOUNT = 'C:\yol\anahtar.json'; npm run dev
+node scripts/set-admin.mjs <eposta> <anahtar.json> [--remove]   # admin yetkisi ver/kaldır
+```
+
+- Sayfalar: Genel bakış (KPI), Kullanıcılar (liste + detay), Öneri ve şikayetler. Mail gönderme bilerek yok.
+- Giriş: Firebase e-posta/şifre girişi yapılır, `/api/session` token'daki `admin: true` yetkisini kontrol eder ve `__session` çerezini verir.
+- **Her veri fonksiyonu (`src/lib/data.ts`) ve Server Action önce `requireAdmin()` çağırmalı.** Next.js layout ile sayfayı paralel render eder, layout'taki kontrol tek başına veriyi korumaz.
+- `cacheComponents` kapalı; panelin tamamı dinamik.
+- `FIREBASE_SERVICE_ACCOUNT` şu üç biçimden birinde olabilir: hizmet hesabı JSON içeriği, base64, ya da (sadece yerelde) dosya yolu. Anahtar dosyasını asla repoya koyma.
+- `@google-cloud/firestore` doğrudan bağımlılık olarak kalmalı. `firebase-admin` onu opsiyonel kurar, Railway opsiyonel paketleri kurmaz. Paket eksik olursa build tip hatasıyla düşer, çalışma anında da Firestore bulunamaz.
+
+### Railway
+
+- `master`'a push edince otomatik deploy olur. Servisin Root Directory değeri `admin-panel`.
+- Değişken olarak sadece `FIREBASE_SERVICE_ACCOUNT` gerekli: hizmet hesabı JSON dosyasının tamamı, `{` … `}` dahil.
+- Domainin hedef portu **8080** olmalı. Port yanlışsa sayfada "Application failed to respond" görünür.
+- Adres: `socialappv4-production.up.railway.app`
+
+## Çalışma ortamı
+
+- Windows. Python kurulu değil; betikler için Node kullan.
+- Commit'ler doğrudan `master`'a atılır. Push için GitHub kimlik doğrulaması kullanıcının terminalinde yapılır, ajan kabuğu giriş penceresi açamaz.
