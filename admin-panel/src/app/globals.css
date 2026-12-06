@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+/* Grafik rolleri — tek seri, açık tema (dataviz referans paleti) */
+:root {
+  --surface-1: #ffffff;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --series-1: #257de0;
+  --grid: #e5e7eb;
+}
+
+body {
+  background: #f8fafc;
+  color: #0f172a;
+}
