@@ -40,6 +40,8 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { emailDomain } from "../firebase/access";
+import ProfileAvatar from "../components/ProfileAvatar";
 
 type TabType = "posts" | "files" | "notes" | "polls";
 
@@ -56,7 +58,7 @@ export default function ProfileScreen({ navigation, route }: any) {
   const [profileLoading, setProfileLoading] = useState(true);
   const [profileUsername, setProfileUsername] = useState("");
   const [profileFaculty, setProfileFaculty] = useState("Dokuz Eylül Üniversitesi");
-  const [profileBio, setProfileBio] = useState("DEÜ Öğrencisi 🎓");
+  const [profileBio, setProfileBio] = useState("");
   const [profilePhotoUrl, setProfilePhotoUrl] = useState<string | null>(null);
 
   // Edit modal
@@ -95,25 +97,27 @@ export default function ProfileScreen({ navigation, route }: any) {
         const snap = await getDoc(userRef);
 
         if (!snap.exists()) {
+          // Belgesi olmayan eski hesaplar için yedek: fotoğraf ve açıklama boş başlar.
           await setDoc(userRef, {
             uid: user.uid,
             email: user.email,
+            email_domain: emailDomain(user.email),
             emailVerified: user.emailVerified,
             createdAt: serverTimestamp(),
             username: fallbackUsername,
             faculty: "Dokuz Eylül Üniversitesi",
-            bio: "DEÜ Öğrencisi 🎓",
+            bio: "",
             photo_url: "",
           });
           setProfileUsername(fallbackUsername);
           setProfileFaculty("Dokuz Eylül Üniversitesi");
-          setProfileBio("DEÜ Öğrencisi 🎓");
+          setProfileBio("");
           setProfilePhotoUrl(null);
         } else {
           const data: any = snap.data();
           setProfileUsername(data.username ?? fallbackUsername);
           setProfileFaculty(data.faculty ?? "Dokuz Eylül Üniversitesi");
-          setProfileBio(data.bio ?? "DEÜ Öğrencisi 🎓");
+          setProfileBio(data.bio ?? "");
           const photo = (data.photo_url ?? "").trim();
           setProfilePhotoUrl(photo.length ? photo : null);
         }
@@ -273,7 +277,7 @@ export default function ProfileScreen({ navigation, route }: any) {
         photo_url: editPhotoUrl ?? "",
       });
 
-      setProfileBio((editBio ?? "").trim() || "DEÜ Öğrencisi 🎓");
+      setProfileBio((editBio ?? "").trim());
       setProfilePhotoUrl(editPhotoUrl ?? null);
 
       setEditModalVisible(false);
@@ -297,7 +301,7 @@ export default function ProfileScreen({ navigation, route }: any) {
           },
           { merge: true }
         );
-        setProfileBio((editBio ?? "").trim() || "DEÜ Öğrencisi 🎓");
+        setProfileBio((editBio ?? "").trim());
         setProfilePhotoUrl(editPhotoUrl ?? null);
         setEditModalVisible(false);
         Keyboard.dismiss();
@@ -309,7 +313,6 @@ export default function ProfileScreen({ navigation, route }: any) {
     }
   };
 
-  const avatarUri = profilePhotoUrl ?? "https://i.pravatar.cc/150?img=3";
 
   return (
     <View style={styles.container}>
@@ -342,7 +345,7 @@ export default function ProfileScreen({ navigation, route }: any) {
                   style={styles.avatarRing}
                 >
                   <View style={styles.avatarWrapper}>
-                    <Image source={{ uri: avatarUri }} style={styles.avatar} />
+                    <ProfileAvatar uri={profilePhotoUrl} style={styles.avatar} />
                   </View>
                 </LinearGradient>
                 <View style={styles.verifiedBadge}>
@@ -358,11 +361,8 @@ export default function ProfileScreen({ navigation, route }: any) {
                 <>
                   <Text style={styles.username}>@{profileUsername}</Text>
                   <Text style={styles.userBio}>
-                    {(profileBio && profileBio.trim().length > 0)
-                      ? profileBio
-                      : "DEÜ Öğrencisi 🎓"}
-                    {"  "}
-                    <Text style={{ opacity: 0.85 }}>• {profileFaculty}</Text>
+                    {profileBio.trim().length > 0 && `${profileBio.trim()}  • `}
+                    <Text style={{ opacity: 0.85 }}>{profileFaculty}</Text>
                   </Text>
                 </>
               )}
@@ -592,10 +592,8 @@ export default function ProfileScreen({ navigation, route }: any) {
                     onPress={pickAndUploadAvatar}
                     disabled={pickingPhoto}
                   >
-                    <Image
-                      source={{
-                        uri: editPhotoUrl ?? "https://i.pravatar.cc/150?img=3",
-                      }}
+                    <ProfileAvatar
+                      uri={editPhotoUrl}
                       style={styles.editAvatar}
                     />
                     <View style={styles.editAvatarBadge}>

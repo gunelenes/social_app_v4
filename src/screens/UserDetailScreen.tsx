@@ -30,6 +30,7 @@ import { votePollSingleChoice } from "../firebase/posts";
 import { describeMuteError, muteUser, unmuteUser } from "../firebase/mutes";
 import { blockUser, describeBlockError, unblockUser } from "../firebase/blocks";
 import { useSafety } from "../context/SafetyContext";
+import ProfileAvatar from "../components/ProfileAvatar";
 
 type TabType = "posts" | "files" | "notes" | "polls";
 
@@ -160,8 +161,8 @@ export default function UserDetailScreen({ route, navigation }: any) {
 
   // Profil fotoğrafı/bio incelemedeyse (otomatik moderasyon) başkalarına gösterilmez.
   const profileInReview = isHiddenByModeration(user, userId);
-  const avatarUri =
-    (!profileInReview && user?.photo_url) || "https://i.pravatar.cc/150?img=3";
+  const avatarUri = (!profileInReview && user?.photo_url) || null;
+  const bio = (!profileInReview && typeof user?.bio === "string" ? user.bio : "").trim();
 
   const formatDate = (timestamp: any) => {
     if (!timestamp?.toDate) return "";
@@ -269,7 +270,7 @@ export default function UserDetailScreen({ route, navigation }: any) {
               <View style={styles.avatarBlock}>
                 <View style={styles.avatarOuter}>
                   <View style={styles.avatarInner}>
-                    <Image source={{ uri: avatarUri }} style={styles.avatarBig} />
+                    <ProfileAvatar uri={avatarUri} style={styles.avatarBig} />
                   </View>
 
                   {/* Doğrulama rozeti */}
@@ -281,11 +282,7 @@ export default function UserDetailScreen({ route, navigation }: any) {
 
               <Text style={styles.usernameBig}>@{user.username}</Text>
 
-              {!blockedMe && (
-                <Text style={styles.subText}>
-                  {(!profileInReview && user.bio) || "DEÜ Öğrencisi 🎓 jikkkhcx"}
-                </Text>
-              )}
+              {!blockedMe && bio.length > 0 && <Text style={styles.subText}>{bio}</Text>}
 
               <Text style={styles.subTextLight}>
                 {user.faculty ? `${user.faculty} • ` : ""}

@@ -26,6 +26,9 @@ export const createUserIfNotExists = async (
       createdAt: serverTimestamp(),
       username: user.email?.split("@")[0],
       faculty, // 👈 BURASI
+      // Yeni kullanıcı fotoğrafsız ve açıklamasız başlar; ekranlar boş avatar gösterir.
+      bio: "",
+      photo_url: "",
     });
   } else if (userSnap.data()?.email_domain !== email_domain) {
     // Eski hesaplar: uzantı alanı yoksa (veya e-posta değiştiyse) girişte tamamlanır.

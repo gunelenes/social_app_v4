@@ -18,8 +18,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { FACULTIES } from "../constants/faculties";
-import { auth } from "../firebase/firebaseConfig";
-import { createUserIfNotExists } from "../firebase/user";
 
 type Props = NativeStackScreenProps<any>;
 
@@ -94,11 +92,8 @@ export default function RegisterScreen({ navigation }: Props) {
 
     setIsLoading(true);
     try {
-      await register(email.trim(), password);
-
-      if (auth.currentUser) {
-        await createUserIfNotExists(auth.currentUser, faculty);
-      }
+      // Kullanıcı belgesi (boş fotoğraf/açıklama ile) register içinde oluşturulur.
+      await register(email.trim(), password, faculty);
 
       Alert.alert(
         "Başarılı ✅",

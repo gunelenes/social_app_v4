@@ -6,6 +6,7 @@ import {
 } from "firebase/auth";
 import { auth } from "./firebaseConfig";
 import { emailDomain, fetchAccessConfig, isEmailAllowed } from "./access";
+import { createUserIfNotExists } from "./user";
 
 /** Uzantı izinli değilse fırlatılır; kayıt ekranı bu kodla talep formunu önerir. */
 export class DomainNotAllowedError extends Error {
@@ -28,7 +29,7 @@ export const assertEmailAllowed = async (email: string) => {
 };
 
 // 🟢 Register
-export const register = async (email: string, password: string) => {
+export const register = async (email: string, password: string, faculty: string) => {
   await assertEmailAllowed(email);
 
   const userCredential = await createUserWithEmailAndPassword(
@@ -37,10 +38,19 @@ export const register = async (email: string, password: string) => {
     password
   );
 
-  // 📧 Mail doğrulama gönder
-  await sendEmailVerification(userCredential.user);
+  try {
+    // 📧 Mail doğrulama gönder
+    await sendEmailVerification(userCredential.user);
 
-  await signOut(auth); // doğrulanmadan giriş yapamasın
+    // Kullanıcı belgesi (boş fotoğraf/açıklama, seçilen fakülte, email_domain) oturum
+    // kapanmadan oluşturulmalı: Firestore kuralı belgeyi yalnızca kendi oturumuyla yazdırır.
+    // Başarısız olursa kayıt yarım kalmasın; belge ilk girişte profil ekranında oluşturulur.
+    await createUserIfNotExists(userCredential.user, faculty).catch((e) =>
+      console.warn("[register] kullanıcı belgesi oluşturulamadı:", e?.code, e?.message)
+    );
+  } finally {
+    await signOut(auth); // doğrulanmadan giriş yapamasın
+  }
 };
 
 // 🔵 Login
