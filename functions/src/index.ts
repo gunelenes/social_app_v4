@@ -14,3 +14,4 @@ export {
   moderateProfile,
 } from "./triggers.js";
 export { onDirectMessageCreated } from "./notifications.js";
+export { setFullName, applyNameChangeRequest } from "./profileName.js";

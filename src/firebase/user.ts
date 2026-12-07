@@ -24,7 +24,7 @@ export const createUserIfNotExists = async (
       email_domain,
       emailVerified: user.emailVerified,
       createdAt: serverTimestamp(),
-      username: user.email?.split("@")[0],
+      // username yazılmaz: ilk girişte ad soyad girilince Cloud Function (setFullName) üretir.
       faculty, // 👈 BURASI
       // Yeni kullanıcı fotoğrafsız ve açıklamasız başlar; ekranlar boş avatar gösterir.
       bio: "",

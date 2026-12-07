@@ -178,6 +178,10 @@ export async function getKpis() {
 export type UserRow = {
   uid: string;
   username: string;
+  /** Ad soyad (uygulamada ilk girişte bir kez girilir; boşsa henüz girilmemiş) */
+  fullName: string;
+  /** "pending": ad soyad e-postayla uyuşmuyor, admin incelemesi bekliyor */
+  nameReview: string | null;
   email: string;
   faculty: string;
   photoUrl: string | null;
@@ -187,6 +191,8 @@ export type UserRow = {
 const toUserRow = (uid: string, d: FirebaseFirestore.DocumentData): UserRow => ({
   uid,
   username: d.username ?? "",
+  fullName: d.full_name ?? "",
+  nameReview: d.name_review ?? null,
   email: d.email ?? "",
   faculty: d.faculty ?? "",
   photoUrl: d.photo_url ?? null,
@@ -215,7 +221,7 @@ type Facet = { value: string; label: string; count: number };
 export async function listUsers({ page, pageSize = 50, ...f }: UserFilters & { page: number; pageSize?: number }) {
   await requireAdmin();
   const [snap, authUsers, configSnap] = await Promise.all([
-    adminDb().collection("users").select("username", "email", "faculty", "photo_url", "createdAt", "email_domain").get(),
+    adminDb().collection("users").select("username", "full_name", "name_review", "email", "faculty", "photo_url", "createdAt", "email_domain").get(),
     listAllAuthUsers().catch((e) => {
       console.warn("[data] Auth kullanıcıları listelenemedi:", e.message);
       return null;
@@ -259,7 +265,7 @@ export async function listUsers({ page, pageSize = 50, ...f }: UserFilters & { p
   const test = {
     q: (r: Row) =>
       !term ||
-      [r.username, r.email, r.faculty, r.uid, r.university].some((v) => v.toLocaleLowerCase("tr-TR").includes(term)),
+      [r.username, r.fullName, r.email, r.faculty, r.uid, r.university].some((v) => v.toLocaleLowerCase("tr-TR").includes(term)),
     domain: (r: Row) => !f.domain || r.domain === f.domain,
     faculty: (r: Row) => !f.faculty || (f.faculty === NO_FACULTY ? !r.faculty : r.faculty === f.faculty),
     status: (r: Row) => !f.status || r.status === f.status,
@@ -345,6 +351,8 @@ export async function getUserDetail(uid: string) {
     uid,
     profile: {
       username: p.username ?? "",
+      fullName: p.full_name ?? "",
+      nameReview: (p.name_review as string) ?? null,
       email: p.email ?? authUser?.email ?? "",
       faculty: p.faculty ?? "",
       bio: p.bio ?? "",
@@ -482,6 +490,9 @@ export async function listAccountRequests() {
       email: (x.email as string) ?? "",
       type: (x.type as string) ?? "other",
       newEmail: (x.new_email as string) ?? "",
+      requestedName: [x.requested_first_name, x.requested_last_name].filter(Boolean).join(" "),
+      nameChangeError: (x.name_change_error as string) ?? "",
+      appliedUsername: (x.applied_username as string) ?? "",
       message: (x.message as string) ?? "",
       adminNote: (x.admin_note as string) ?? "",
       status: ((x.status as string) ?? "pending") as AccountRequestStatus,
@@ -497,6 +508,20 @@ export async function listAccountRequests() {
     docs.forEach((d) => d.exists && names.set(d.id, d.get("username") ?? ""));
   }
   return items.map((i) => ({ ...i, username: names.get(i.userId) ?? "" }));
+}
+
+/**
+ * Ad soyad e-postayla uyuşmadığı için incelemeye düşen kullanıcıyı onaylar.
+ * (İsmi düzeltmek için kullanıcının "Ad soyad düzeltme" talebi "Tamamlandı" yapılır;
+ * Cloud Function applyNameChangeRequest ismi ve kullanıcı adını yeniden yazar.)
+ */
+export async function approveUserName(uid: string, adminUid: string) {
+  await requireAdmin();
+  await adminDb().collection("users").doc(uid).update({
+    name_review: "approved",
+    name_reviewed_by: adminUid,
+    name_reviewed_at: Timestamp.now(),
+  });
 }
 
 /** Not kullanıcıya uygulamadaki "Taleplerim" ekranında görünür. */

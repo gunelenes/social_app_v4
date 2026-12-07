@@ -68,7 +68,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
         if (snap.exists()) {
           const data: any = snap.data();
           setFaculty(data.faculty || "");
-          setUsername(data.username || user.email?.split("@")[0] || "");
+          setUsername(data.username || "");
           setProfilePhoto(data.photo_url || undefined);
         }
       } catch (error) {

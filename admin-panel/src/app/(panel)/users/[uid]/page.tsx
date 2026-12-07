@@ -3,12 +3,14 @@ import { notFound } from "next/navigation";
 import Avatar from "@/components/Avatar";
 import { getUserDetail } from "@/lib/data";
 import { formatDate } from "@/lib/format";
+import { approveNameAction } from "./actions";
 
 export const metadata = { title: "Kullanıcı · Admin paneli" };
 
 const REQUEST_TYPES: Record<string, string> = {
   email_change: "E-posta değişikliği",
   password_reset: "Şifre değişikliği",
+  name_change: "Ad soyad düzeltme",
   other: "Diğer",
 };
 const REQUEST_STATUS: Record<string, string> = {
@@ -60,8 +62,25 @@ export default async function UserDetailPage({ params }: PageProps<"/users/[uid]
       <section className="flex flex-wrap items-center gap-5 rounded-2xl border border-slate-200 bg-white p-6">
         <Avatar url={u.profile.photoUrl} name={u.profile.username} size={72} />
         <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold text-slate-900">{u.profile.username || "(adsız)"}</h1>
+          <h1 className="text-2xl font-bold text-slate-900">
+            {u.profile.fullName || u.profile.username || "(adsız)"}
+          </h1>
+          {u.profile.fullName && <p className="text-sm font-medium text-slate-500">@{u.profile.username}</p>}
+          {!u.profile.fullName && (
+            <p className="text-sm text-amber-700">Ad soyad henüz girilmedi (uygulamaya girince istenecek)</p>
+          )}
           <p className="text-slate-600">{u.profile.email}</p>
+          {u.profile.nameReview === "pending" && (
+            <form action={approveNameAction} className="mt-2 flex flex-wrap items-center gap-2">
+              <input type="hidden" name="uid" value={u.uid} />
+              <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+                İsim incelemede: e-postayla uyuşmuyor
+              </span>
+              <button className="rounded-lg bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700">
+                İsim uygun
+              </button>
+            </form>
+          )}
           {u.profile.bio && <p className="mt-2 text-sm text-slate-600">{u.profile.bio}</p>}
         </div>
         {u.auth?.isAdmin && (

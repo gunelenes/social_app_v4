@@ -175,7 +175,7 @@ export const createPublicRequest = async ({
 
 /* ========== HESAP TALEPLERİ ========== */
 
-export type AccountRequestType = "email_change" | "password_reset" | "other";
+export type AccountRequestType = "email_change" | "password_reset" | "name_change" | "other";
 
 export type AccountRequestStatus = "pending" | "in_progress" | "completed" | "rejected";
 
@@ -185,6 +185,8 @@ export type AccountRequest = {
   email: string | null;
   type: AccountRequestType;
   new_email?: string | null;
+  requested_first_name?: string | null;
+  requested_last_name?: string | null;
   message?: string | null;
   status: AccountRequestStatus;
   admin_note?: string | null;
@@ -211,6 +213,12 @@ export const ACCOUNT_REQUEST_TYPES: {
     icon: "key-outline",
   },
   {
+    key: "name_change",
+    label: "Ad soyad düzeltme",
+    description: "Adın veya soyadın yanlış yazıldıysa; onaylanınca kullanıcı adın da güncellenir",
+    icon: "person-outline",
+  },
+  {
     key: "other",
     label: "Diğer",
     description: "Hesabınla ilgili başka bir talep",
@@ -230,11 +238,16 @@ export const REQUEST_MESSAGE_MAX = 500;
 export const createAccountRequest = async ({
   type,
   newEmail,
+  firstName,
+  lastName,
   message,
   existing,
 }: {
   type: AccountRequestType;
   newEmail?: string;
+  /** "name_change" için istenen ad ve soyad */
+  firstName?: string;
+  lastName?: string;
   message?: string;
   /** Aynı türde açık talep varsa yenisi oluşturulmaz. */
   existing: AccountRequest[];
@@ -256,6 +269,14 @@ export const createAccountRequest = async ({
       throw invalidArgument("Yeni e-posta mevcut adresinle aynı olamaz.");
     }
   }
+  const first = (firstName ?? "").trim().replace(/s+/g, " ");
+  const last = (lastName ?? "").trim().replace(/s+/g, " ");
+  if (type === "name_change") {
+    if (first.length < 2 || last.length < 2) throw invalidArgument("İstediğin adı ve soyadı yaz.");
+    if (first.length > 30 || last.length > 30) {
+      throw invalidArgument("Ad ve soyad en fazla 30 karakter olabilir.");
+    }
+  }
   if (type === "other" && !note) {
     throw invalidArgument("\"Diğer\" talebi için kısa bir açıklama yazmalısın.");
   }
@@ -268,6 +289,7 @@ export const createAccountRequest = async ({
     email: user.email ?? null,
     type,
     new_email: type === "email_change" ? email : null,
+    ...(type === "name_change" ? { requested_first_name: first, requested_last_name: last } : {}),
     message: note || null,
     status: "pending",
     created_at: serverTimestamp(),

@@ -229,6 +229,12 @@ export default function RegisterScreen({ navigation }: Props) {
               </View>
             </View>
 
+            {/* Kullanıcı adı e-postadan değil, ilk girişte sorulan ad soyaddan üretilir */}
+            <Text style={styles.nameNote}>
+              E-postanı doğrulayıp giriş yaptıktan sonra adını ve soyadını soracağız; kullanıcı adın
+              bunlardan oluşturulacak.
+            </Text>
+
             {/* REGISTER */}
             <TouchableOpacity
               style={styles.registerButton}
@@ -304,6 +310,7 @@ const styles = StyleSheet.create({
   inputWrapperError: { borderColor: "#ef4444" },
   input: { flex: 1, paddingVertical: 14, fontSize: 15 },
 
+  nameNote: { fontSize: 13, lineHeight: 18, color: "#64748b", textAlign: "center", marginBottom: 6 },
   registerButton: { borderRadius: 16, overflow: "hidden", marginTop: 10 },
   registerGradient: {
     paddingVertical: 16,

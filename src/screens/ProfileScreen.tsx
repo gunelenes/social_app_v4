@@ -32,18 +32,12 @@ import {
 } from "../firebase/moderation";
 import { subscribeMyProfilePosts, votePollSingleChoice } from "../firebase/posts";
 
-import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  serverTimestamp,
-} from "firebase/firestore";
+import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { emailDomain } from "../firebase/access";
 import ProfileAvatar from "../components/ProfileAvatar";
 import { SettingsRow, SettingsSection } from "../components/settings/SettingsRow";
 import { useFavorites } from "../context/FavoritesContext";
+import { useMyProfile } from "../context/MyProfileContext";
 
 type TabType = "posts" | "files" | "notes" | "polls";
 
@@ -52,6 +46,7 @@ const GRID_ITEM_SIZE = (width - 52) / 3;
 
 export default function ProfileScreen({ navigation, route }: any) {
   const { marketList, facultyList } = useFavorites();
+  const { profile: myProfile } = useMyProfile();
   const [activeTab, setActiveTab] = useState<TabType>("posts");
   const [posts, setPosts] = useState<any[]>([]);
   const [selectedPost, setSelectedPost] = useState<any>(null);
@@ -95,31 +90,12 @@ export default function ProfileScreen({ navigation, route }: any) {
 
       try {
         setProfileLoading(true);
-        const fallbackUsername = user.email?.split("@")[0] ?? "";
-        const userRef = doc(db, "users", user.uid);
-        const snap = await getDoc(userRef);
-
-        if (!snap.exists()) {
-          // Belgesi olmayan eski hesaplar için yedek: fotoğraf ve açıklama boş başlar.
-          await setDoc(userRef, {
-            uid: user.uid,
-            email: user.email,
-            email_domain: emailDomain(user.email),
-            emailVerified: user.emailVerified,
-            createdAt: serverTimestamp(),
-            username: fallbackUsername,
-            faculty: "Dokuz Eylül Üniversitesi",
-            bio: "",
-            photo_url: "",
-          });
-          setProfileUsername(fallbackUsername);
-          setProfileFaculty("Dokuz Eylül Üniversitesi");
-          setProfileBio("");
-          setProfilePhotoUrl(null);
-        } else {
+        // Belge her zaman var: App.tsx girişte oluşturur, isim kapısı (RootNavigator) ad soyadı tamamlatır.
+        const snap = await getDoc(doc(db, "users", user.uid));
+        if (snap.exists()) {
           const data: any = snap.data();
-          setProfileUsername(data.username ?? fallbackUsername);
-          setProfileFaculty(data.faculty ?? "Dokuz Eylül Üniversitesi");
+          setProfileUsername(data.username ?? "");
+          setProfileFaculty(data.faculty ?? "");
           setProfileBio(data.bio ?? "");
           const photo = (data.photo_url ?? "").trim();
           setProfilePhotoUrl(photo.length ? photo : null);
@@ -286,31 +262,8 @@ export default function ProfileScreen({ navigation, route }: any) {
       setEditModalVisible(false);
       Keyboard.dismiss();
     } catch (e: any) {
-      console.log("Save profile error:", e?.message);
-
-      try {
-        const fallbackUsername = user.email?.split("@")[0] ?? "";
-        await setDoc(
-          doc(db, "users", user.uid),
-          {
-            uid: user.uid,
-            email: user.email,
-            emailVerified: user.emailVerified,
-            createdAt: serverTimestamp(),
-            username: profileUsername || fallbackUsername,
-            faculty: profileFaculty || "Dokuz Eylül Üniversitesi",
-            bio: (editBio ?? "").trim(),
-            photo_url: editPhotoUrl ?? "",
-          },
-          { merge: true }
-        );
-        setProfileBio((editBio ?? "").trim());
-        setProfilePhotoUrl(editPhotoUrl ?? null);
-        setEditModalVisible(false);
-        Keyboard.dismiss();
-      } catch {
-        Alert.alert("Hata", "Profil kaydedilemedi. Tekrar dene.");
-      }
+      console.log("Save profile error:", e?.code, e?.message);
+      Alert.alert("Hata", "Profil kaydedilemedi. Tekrar dene.");
     } finally {
       setSavingProfile(false);
     }
@@ -362,11 +315,20 @@ export default function ProfileScreen({ navigation, route }: any) {
                 </View>
               ) : (
                 <>
-                  <Text style={styles.username}>@{profileUsername}</Text>
-                  <Text style={styles.userBio}>
-                    {profileBio.trim().length > 0 && `${profileBio.trim()}  • `}
-                    <Text style={{ opacity: 0.85 }}>{profileFaculty}</Text>
+                  <Text style={styles.username}>{myProfile?.full_name || `@${profileUsername}`}</Text>
+                  {!!myProfile?.full_name && (
+                    <Text style={styles.handle}>@{profileUsername}</Text>
+                  )}
+                  <Text style={styles.affiliation}>
+                    {[profileFaculty, myProfile?.email_domain].filter(Boolean).join(" · ")}
                   </Text>
+                  <View style={styles.emailVerifiedPill}>
+                    <Ionicons name="shield-checkmark-outline" size={14} color="#fff" />
+                    <Text style={styles.verifiedText}>Doğrulanmış öğrenci e-postası</Text>
+                  </View>
+                  {profileBio.trim().length > 0 && (
+                    <Text style={styles.userBio}>{profileBio.trim()}</Text>
+                  )}
                 </>
               )}
             </View>
@@ -634,8 +596,10 @@ export default function ProfileScreen({ navigation, route }: any) {
                     <View style={styles.readOnlyRow}>
                       <Ionicons name="person-circle-outline" size={20} color="#667eea" />
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.readOnlyLabel}>Kullanıcı Adı (Sabit)</Text>
-                        <Text style={styles.readOnlyValue}>@{profileUsername}</Text>
+                        <Text style={styles.readOnlyLabel}>Ad Soyad / Kullanıcı Adı (Sabit)</Text>
+                        <Text style={styles.readOnlyValue}>
+                          {myProfile?.full_name ? `${myProfile.full_name} · ` : ""}@{profileUsername}
+                        </Text>
                       </View>
                     </View>
 
@@ -957,7 +921,26 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 3,
   },
-  username: { fontSize: 24, fontWeight: "700", color: "#fff", marginBottom: 4 },
+  username: { fontSize: 24, fontWeight: "700", color: "#fff", marginBottom: 2 },
+  handle: { fontSize: 15, color: "rgba(255, 255, 255, 0.85)", fontWeight: "600", marginBottom: 4 },
+  affiliation: {
+    fontSize: 13,
+    color: "rgba(255, 255, 255, 0.8)",
+    fontWeight: "500",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  emailVerifiedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: "rgba(255, 255, 255, 0.18)",
+    marginBottom: 8,
+  },
+  verifiedText: { fontSize: 12, color: "#fff", fontWeight: "700" },
   userBio: {
     fontSize: 15,
     color: "rgba(255, 255, 255, 0.9)",

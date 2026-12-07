@@ -280,14 +280,20 @@ export default function UserDetailScreen({ route, navigation }: any) {
                 </View>
               </View>
 
-              <Text style={styles.usernameBig}>@{user.username}</Text>
+              <Text style={styles.usernameBig}>{user.full_name || `@${user.username}`}</Text>
+              {!!user.full_name && <Text style={styles.handleText}>@{user.username}</Text>}
+
+              {/* Aynı isimli kişiler fakülte ve üniversiteyle ayırt edilir */}
+              <Text style={styles.subTextLight}>
+                {[user.faculty, user.email_domain].filter(Boolean).join(" • ")}
+              </Text>
+
+              <View style={styles.emailVerifiedPill}>
+                <Ionicons name="shield-checkmark-outline" size={13} color="#fff" />
+                <Text style={styles.emailVerifiedText}>Doğrulanmış öğrenci e-postası</Text>
+              </View>
 
               {!blockedMe && bio.length > 0 && <Text style={styles.subText}>{bio}</Text>}
-
-              <Text style={styles.subTextLight}>
-                {user.faculty ? `${user.faculty} • ` : ""}
-                Dokuz Eylül Üniversitesi
-              </Text>
 
               {iBlocked && (
                 <View style={styles.mutedPill}>
@@ -834,6 +840,18 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingHorizontal: 18,
   },
+  handleText: { color: "#e0e7ff", fontSize: 14, fontWeight: "600", marginTop: 2 },
+  emailVerifiedPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    marginTop: 8,
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  emailVerifiedText: { color: "#fff", fontSize: 12, fontWeight: "700" },
 
   hiddenCard: {
     alignItems: "center",

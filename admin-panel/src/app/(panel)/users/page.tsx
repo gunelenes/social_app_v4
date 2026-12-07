@@ -73,7 +73,13 @@ export default async function UsersPage({ searchParams }: PageProps<"/users">) {
                 <td className="px-4 py-3">
                   <Link href={`/users/${u.uid}`} className="flex items-center gap-3 font-medium text-slate-900 hover:text-indigo-700">
                     <Avatar url={u.photoUrl} name={u.username} size={32} />
-                    {u.username || <span className="text-slate-400">(adsız)</span>}
+                    <span>
+                      {u.fullName || u.username || <span className="text-slate-400">(adsız)</span>}
+                      {u.fullName && <span className="block text-xs font-normal text-slate-500">@{u.username}</span>}
+                      {u.nameReview === "pending" && (
+                        <span className="mt-0.5 block text-xs font-semibold text-amber-700">İsim incelemede</span>
+                      )}
+                    </span>
                   </Link>
                 </td>
                 <td className="px-4 py-3 text-slate-600">{u.email}</td>

@@ -14,8 +14,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
-import { auth } from "../firebase/firebaseConfig";
 import { createPost } from "../firebase/posts";
+import { useMyProfile } from "../context/MyProfileContext";
 import {
   isContentBlocked,
   showBlockedAlert,
@@ -36,7 +36,8 @@ export default function PostModalScreen({ navigation }: any) {
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [loading, setLoading] = useState(false);
 
-  const username = auth.currentUser?.email?.split("@")[0] ?? "";
+  const { profile } = useMyProfile();
+  const username = profile?.username ?? "";
 
   useLayoutEffect(() => {
     navigation.setOptions({

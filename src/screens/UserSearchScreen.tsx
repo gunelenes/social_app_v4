@@ -21,6 +21,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useSafety } from "../context/SafetyContext";
 import { useSectionDomains } from "../context/AccessContext";
 import { NoSearchResults } from "../components/EmptyState";
+import { normalizeTr } from "../utils/names";
 
 export default function UserSearchScreen({ navigation }: any) {
   const [search, setSearch] = useState("");
@@ -77,10 +78,14 @@ export default function UserSearchScreen({ navigation }: any) {
   }, [currentUserId, accessReady, peopleKey]);
 
   // Engellenen / beni engelleyen kullanıcılar aramada görünmez
+  // Kullanıcı adında veya ad soyadda arar (Türkçe harfler sadeleştirilerek: "gunel" → "Günel")
+  const term = normalizeTr(search.trim());
   const filteredUsers = users.filter(
     (u) =>
       !isBlockedEitherWay(u.id) &&
-      u.username?.toLowerCase().includes(search.toLowerCase())
+      // Adını henüz girmemiş eski hesaplar eski kullanıcı adlarıyla görünmeye devam eder
+      (normalizeTr(u.username ?? "").includes(term) ||
+        normalizeTr(u.full_name ?? "").includes(term))
   );
 
   const EmptyState = () =>
@@ -193,7 +198,15 @@ export default function UserSearchScreen({ navigation }: any) {
               )}
 
                 <View style={styles.userDetails}>
-                  <Text style={styles.username}>@{item.username}</Text>
+                  <Text style={styles.username} numberOfLines={1}>
+                    {item.full_name || `@${item.username}`}
+                  </Text>
+                  {/* Aynı isimli kişiler kullanıcı adı, fakülte ve üniversiteyle ayırt edilir */}
+                  <Text style={styles.affiliation} numberOfLines={1}>
+                    {[item.full_name ? `@${item.username}` : null, item.faculty, item.email_domain]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
                   <View style={styles.actionRow}>
                     <Ionicons
                       name="chatbubble-ellipses-outline"
@@ -328,6 +341,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "700",
     color: "#1e293b",
+    marginBottom: 2,
+  },
+
+  affiliation: {
+    fontSize: 12,
+    color: "#94a3b8",
     marginBottom: 4,
   },
 

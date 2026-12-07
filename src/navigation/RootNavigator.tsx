@@ -26,12 +26,34 @@ import FavoriteFacultyPostsScreen from "../screens/FavoriteFacultyPostsScreen";
 import { AccessProvider } from "../context/AccessContext";
 import { auth } from "../firebase/firebaseConfig";
 import { usePushRegistration } from "../notifications/push";
+import { MyProfileProvider, useMyProfile } from "../context/MyProfileContext";
+import NameSetupScreen from "../screens/NameSetupScreen";
+import { LoadingState } from "../components/EmptyState";
 const Stack = createNativeStackNavigator();
 
 export default function RootNavigator() {
   // Giriş sonrası push token'ı users/{uid}/private/push altına kaydedilir
   usePushRegistration(auth.currentUser?.uid);
 
+  return (
+    <MyProfileProvider>
+      <NameGate />
+    </MyProfileProvider>
+  );
+}
+
+/**
+ * İsim kapısı: ad soyad girilmemişse (yeni kayıt veya eski hesap) uygulama yerine
+ * yalnızca NameSetupScreen gösterilir. Kullanıcı adı ad soyaddan sunucuda üretilir.
+ */
+function NameGate() {
+  const { profile, loaded } = useMyProfile();
+  if (!loaded) return <LoadingState text="Hesabın hazırlanıyor..." />;
+  if (!profile?.full_name) return <NameSetupScreen />;
+  return <AppStack />;
+}
+
+function AppStack() {
   return (
     <AccessProvider>
     <SafetyProvider>

@@ -45,6 +45,8 @@ const formatDate = (ts: any) => {
 export default function AccountRequestsScreen({ navigation }: any) {
   const [type, setType] = useState<AccountRequestType>("email_change");
   const [newEmail, setNewEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [requests, setRequests] = useState<AccountRequest[]>([]);
@@ -77,13 +79,23 @@ export default function AccountRequestsScreen({ navigation }: any) {
     !sending &&
     !hasOpenOfType &&
     (type !== "email_change" || newEmail.trim().length > 0) &&
+    (type !== "name_change" || (firstName.trim().length >= 2 && lastName.trim().length >= 2)) &&
     (type !== "other" || message.trim().length > 0);
 
   const submit = async () => {
     setSending(true);
     try {
-      await createAccountRequest({ type, newEmail, message, existing: requests });
+      await createAccountRequest({
+        type,
+        newEmail,
+        firstName,
+        lastName,
+        message,
+        existing: requests,
+      });
       setNewEmail("");
+      setFirstName("");
+      setLastName("");
       setMessage("");
       Alert.alert(
         "Talebin alındı",
@@ -160,6 +172,33 @@ export default function AccountRequestsScreen({ navigation }: any) {
             </>
           )}
 
+          {type === "name_change" && (
+            <>
+              <Text style={styles.label}>Doğru ad</Text>
+              <TextInput
+                style={styles.input}
+                value={firstName}
+                onChangeText={setFirstName}
+                placeholder="Örn. Enes"
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="words"
+                maxLength={30}
+                editable={!sending}
+              />
+              <Text style={styles.label}>Doğru soyad</Text>
+              <TextInput
+                style={styles.input}
+                value={lastName}
+                onChangeText={setLastName}
+                placeholder="Örn. Günel"
+                placeholderTextColor="#94a3b8"
+                autoCapitalize="words"
+                maxLength={30}
+                editable={!sending}
+              />
+            </>
+          )}
+
           <Text style={styles.label}>
             Açıklama{type === "other" ? "" : " (isteğe bağlı)"}
           </Text>
@@ -207,6 +246,11 @@ export default function AccountRequestsScreen({ navigation }: any) {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.typeLabel}>{typeLabel(r.type)}</Text>
                       {!!r.new_email && <Text style={styles.typeDesc}>→ {r.new_email}</Text>}
+                      {!!r.requested_first_name && (
+                        <Text style={styles.typeDesc}>
+                          → {r.requested_first_name} {r.requested_last_name}
+                        </Text>
+                      )}
                       {!!r.admin_note && <Text style={styles.adminNote}>{r.admin_note}</Text>}
                       <Text style={styles.date}>{formatDate(r.created_at)}</Text>
                     </View>

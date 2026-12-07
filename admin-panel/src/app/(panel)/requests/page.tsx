@@ -13,6 +13,7 @@ const PUBLIC_TYPES: Record<string, string> = {
 const ACCOUNT_TYPES: Record<string, string> = {
   email_change: "E-posta değişikliği",
   password_reset: "Şifre değişikliği",
+  name_change: "Ad soyad düzeltme",
   other: "Diğer",
 };
 const ACCOUNT_STATUS: Record<string, { label: string; cls: string }> = {
@@ -113,6 +114,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
                     <p className="font-semibold text-slate-900">
                       {ACCOUNT_TYPES[r.type] ?? r.type}
                       {r.newEmail && <span className="font-normal text-slate-600"> → {r.newEmail}</span>}
+                      {r.requestedName && <span className="font-normal text-slate-600"> → {r.requestedName}</span>}
                     </p>
                     <Link href={`/users/${r.userId}`} className="text-sm text-indigo-700 hover:underline">
                       {r.username || r.email} {r.username && <span className="text-slate-500">({r.email})</span>}
@@ -121,6 +123,17 @@ export default async function RequestsPage({ searchParams }: PageProps<"/request
                   <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${st.cls}`}>{st.label}</span>
                 </div>
                 {r.message && <p className="mt-3 whitespace-pre-wrap text-sm text-slate-800">{r.message}</p>}
+                {r.type === "name_change" && r.status !== "completed" && (
+                  <p className="mt-2 text-xs text-slate-500">
+                    &quot;Tamamlandı&quot; yapınca ad soyad ve kullanıcı adı otomatik güncellenir.
+                  </p>
+                )}
+                {r.appliedUsername && !r.nameChangeError && (
+                  <p className="mt-2 text-xs font-medium text-green-700">Uygulandı: @{r.appliedUsername}</p>
+                )}
+                {r.nameChangeError && (
+                  <p className="mt-2 text-xs font-medium text-red-700">Uygulanamadı: {r.nameChangeError}</p>
+                )}
                 <p className="mt-2 text-xs text-slate-500">{formatDate(r.createdAt, true)}</p>
 
                 <form action={updateAccountRequestAction} className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">

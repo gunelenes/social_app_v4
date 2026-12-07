@@ -56,7 +56,14 @@ service cloud.firestore {
       allow create: if request.auth != null
         && request.resource.data.user_id == request.auth.uid
         && request.resource.data.status == "pending"
-        && request.resource.data.type in ["email_change", "password_reset", "other"];
+        && request.resource.data.type in ["email_change", "password_reset", "name_change", "other"]
+        // Ad soyad düzeltme talebi: istenen ad ve soyad (admin "completed" yapınca Cloud Function uygular)
+        && (!('requested_first_name' in request.resource.data)
+            || (request.resource.data.requested_first_name is string
+                && request.resource.data.requested_first_name.size() <= 30))
+        && (!('requested_last_name' in request.resource.data)
+            || (request.resource.data.requested_last_name is string
+                && request.resource.data.requested_last_name.size() <= 30));
       allow read: if request.auth != null && resource.data.user_id == request.auth.uid;
       allow update, delete: if false;
     }
@@ -68,17 +75,22 @@ service cloud.firestore {
       // 👀 Kullanıcı arama & profil görüntüleme
       allow read: if request.auth != null;
 
-      // ✍️ Profil oluşturma (moderation alanı yazılamaz)
+      // ✍️ Profil oluşturma. Kullanıcı adı ve ad soyad istemciden yazılamaz:
+      // bunları yalnızca Cloud Function setFullName yazar (ad soyaddan türetilir).
       allow create: if request.auth != null
         && request.auth.uid == userId
-        && !('moderation' in request.resource.data);
+        && !request.resource.data.keys().hasAny([
+             'moderation', 'username', 'first_name', 'last_name', 'full_name',
+             'name_locked', 'name_review', 'name_set_at', 'previous_username']);
 
-      // ✏️ Profil düzenleme (username, faculty, moderation ve is_active değiştirilemez)
+      // ✏️ Profil düzenleme. Yalnızca DEĞİŞEN alanlara bakılır: username, faculty,
+      // ad soyad alanları, moderation ve is_active değiştirilemez.
       allow update: if request.auth != null
         && request.auth.uid == userId
-        && !('username' in request.resource.data)
-        && !('faculty' in request.resource.data)
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active']);
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+             'username', 'faculty', 'moderation', 'is_active',
+             'first_name', 'last_name', 'full_name',
+             'name_locked', 'name_review', 'name_set_at', 'previous_username']);
 
       // 🗑️ Hesap silme (sadece kendisi)
       allow delete: if request.auth != null

@@ -28,7 +28,8 @@ export const createComment = async (
   const userSnap = await getDoc(userRef);
   const userData = userSnap.exists() ? userSnap.data() : null;
 
-  const username = userData?.username ?? user.email?.split("@")[0] ?? "unknown";
+  // İsim girilmeden uygulamaya girilemediği için username her zaman dolu (RootNavigator → NameSetupScreen)
+  const username = userData?.username ?? "";
   const profile_photo_url = userData?.photo_url ?? ""; // Profil fotoğrafı bilgisini aldık
 
   // Otomatik moderasyon: engellenirse ContentBlockedError fırlar.
