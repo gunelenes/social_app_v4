@@ -10,15 +10,26 @@ import {
   normalizeDomain,
   removeDomain,
   removeShareGroup,
+  updateShareGroup,
   type AccessSection,
 } from "@/lib/access";
 
 // Her fonksiyon lib/access içinde requireAdmin() çağırır.
 
-const back = (msg: string, tone: "ok" | "error" = "ok"): never => {
+/** Mesajla birlikte aynı menü sekmesine döner. */
+const back = (msg: string, tone: "ok" | "error" = "ok", tab?: string): never => {
   revalidatePath("/access");
-  redirect(`/access?${new URLSearchParams({ msg, tone })}`);
+  const params = new URLSearchParams({ msg, tone });
+  if (tab) params.set("tab", tab);
+  redirect(`/access?${params}`);
 };
+
+const sectionOf = (formData: FormData): AccessSection | undefined => {
+  const s = String(formData.get("section") ?? "");
+  return ACCESS_SECTIONS.some((x) => x.key === s) ? (s as AccessSection) : undefined;
+};
+
+/* ========== KAYIT UZANTILARI ========== */
 
 export async function addDomainAction(formData: FormData) {
   const domain = normalizeDomain(String(formData.get("domain") ?? ""));
@@ -34,28 +45,51 @@ export async function removeDomainAction(formData: FormData) {
   back(`@${domain} listeden çıkarıldı. Yeni kayıtlar durdu; mevcut kullanıcılar etkilenmez.`);
 }
 
+/* ========== PAYLAŞIM AĞAÇLARI ========== */
+
 export async function addShareGroupAction(formData: FormData) {
-  const section = String(formData.get("section") ?? "") as AccessSection;
-  if (!ACCESS_SECTIONS.some((s) => s.key === section)) back("Bölüm seç.", "error");
+  const section = sectionOf(formData);
+  if (!section) back("Bölüm seç.", "error");
   const domains = formData.getAll("domains").map(String);
   const label = String(formData.get("label") ?? "").trim().slice(0, 120);
   try {
-    await addShareGroup(section, domains, label);
+    await addShareGroup(section!, domains, label);
   } catch (e) {
-    back((e as Error).message, "error");
+    back((e as Error).message, "error", section);
   }
-  back("Paylaşım grubu eklendi.");
+  back("Ağaçlar birleştirildi. Seçilen kurumlar bu bölümü artık birlikte görüyor.", "ok", section);
+}
+
+export async function updateShareGroupAction(formData: FormData) {
+  const section = sectionOf(formData);
+  const id = String(formData.get("id") ?? "");
+  const domains = formData.getAll("domains").map(String);
+  const label = String(formData.get("label") ?? "").trim().slice(0, 120);
+  let outcome;
+  try {
+    outcome = await updateShareGroup(id, { domains, label });
+  } catch (e) {
+    back((e as Error).message, "error", section);
+  }
+  if (outcome === "removed") back("Ağaçta tek kurum kaldığı için ağaç kaldırıldı.", "ok", section);
+  if (outcome === "missing") back("Ağaç bulunamadı; başka bir admin silmiş olabilir.", "error", section);
+  back("Ağaç güncellendi.", "ok", section);
 }
 
 export async function removeShareGroupAction(formData: FormData) {
+  const section = sectionOf(formData);
   await removeShareGroup(String(formData.get("id") ?? ""));
-  back("Paylaşım grubu kaldırıldı. Bu bölümde uzantılar yeniden yalnızca kendilerini görür.");
+  back("Ağaç kaldırıldı. Bu kurumlar bu bölümde yeniden yalnızca kendilerini görür.", "ok", section);
 }
+
+/* ========== BAKIM ========== */
 
 export async function backfillAction() {
   const r = await backfillEmailDomains();
   back(
     `Tamamlandı: ${r.users} kullanıcı, ${r.posts} akış paylaşımı, ${r.facultyPosts} fakülte paylaşımı, ${r.listings} ilan güncellendi` +
-      (r.skipped ? ` (${r.skipped} kaydın sahibi bulunamadı).` : ".")
+      (r.skipped ? ` (${r.skipped} kaydın sahibi bulunamadı).` : "."),
+    "ok",
+    "maintenance"
   );
 }

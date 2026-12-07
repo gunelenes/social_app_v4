@@ -103,6 +103,38 @@ export async function removeShareGroup(id: string) {
   await mutate((c) => ({ ...c, shareGroups: c.shareGroups.filter((g) => g.id !== id) }));
 }
 
+/**
+ * Ağacın dallarını (uzantılarını) ve adını değiştirir. İkiden az uzantı kalırsa
+ * ağaç kaldırılır; aynı bölümde aynı üyelerle başka bir ağaç varsa değişiklik reddedilir.
+ */
+export async function updateShareGroup(id: string, patch: { domains?: string[]; label?: string }) {
+  const unique = patch.domains ? [...new Set(patch.domains)].sort() : undefined;
+  if (unique && unique.length > 30) throw new Error("Bir ağaç en fazla 30 uzantı içerebilir.");
+  // Kapanış içinde atanıyor; TS daraltmasın diye `as`.
+  let outcome = "missing" as "updated" | "removed" | "missing";
+  await mutate((c) => {
+    const group = c.shareGroups.find((g) => g.id === id);
+    if (!group) return c;
+    if (unique && unique.length < 2) {
+      outcome = "removed";
+      return { ...c, shareGroups: c.shareGroups.filter((g) => g.id !== id) };
+    }
+    if (unique) {
+      const key = unique.join(",");
+      const dup = c.shareGroups.some(
+        (g) => g.id !== id && g.section === group.section && g.domains.slice().sort().join(",") === key
+      );
+      if (dup) throw new Error("Bu bölümde aynı kurumlardan oluşan bir ağaç zaten var.");
+    }
+    const next: ShareGroup = { id, section: group.section, domains: unique ?? group.domains };
+    const label = patch.label !== undefined ? patch.label : group.label;
+    if (label) next.label = label;
+    outcome = "updated";
+    return { ...c, shareGroups: c.shareGroups.map((g) => (g.id === id ? next : g)) };
+  });
+  return outcome;
+}
+
 // Firestore undefined kabul etmez.
 const clean = (d: AllowedDomain): AllowedDomain => (d.label ? d : { domain: d.domain });
 
