@@ -193,49 +193,115 @@ const toUserRow = (uid: string, d: FirebaseFirestore.DocumentData): UserRow => (
   createdAt: toDate(d.createdAt),
 });
 
-/** Arama ve sayfalama bellekte yapılır (Firestore "içerir" araması desteklemez). */
-export async function listUsers({ q, page, pageSize = 50 }: { q?: string; page: number; pageSize?: number }) {
-  await requireAdmin();
-  const snap = await adminDb()
-    .collection("users")
-    .select("username", "email", "faculty", "photo_url", "createdAt")
-    .get();
-  let rows = snap.docs.map((d) => toUserRow(d.id, d.data()));
+/** Hesap durumu: e-posta onayı ve hesap durumu Firebase Auth'tan gelir. */
+export type UserStatus = "verified" | "unverified" | "disabled" | "deleted";
+export const USER_STATUSES: { key: UserStatus; label: string }[] = [
+  { key: "verified", label: "Onaylanmış" },
+  { key: "unverified", label: "Onaylanmamış" },
+  { key: "disabled", label: "Devre dışı" },
+  { key: "deleted", label: "Hesap silinmiş" },
+];
+/** Fakültesi boş olan kullanıcılar için filtre değeri */
+export const NO_FACULTY = "__none";
 
-  const term = (q ?? "").trim().toLocaleLowerCase("tr-TR");
-  if (term) {
-    rows = rows.filter((r) =>
-      [r.username, r.email, r.faculty, r.uid].some((v) => v.toLocaleLowerCase("tr-TR").includes(term))
-    );
-  }
+export type UserFilters = { q?: string; domain?: string; faculty?: string; status?: string };
+type Facet = { value: string; label: string; count: number };
+
+/**
+ * Arama, filtre ve sayfalama bellekte yapılır (Firestore "içerir" araması
+ * desteklemez; onay durumu Auth'ta olduğu için zaten birleştirmek gerekiyor).
+ * Filtre seçeneklerinin sayıları, o filtre dışındaki seçimlere göre hesaplanır.
+ */
+export async function listUsers({ page, pageSize = 50, ...f }: UserFilters & { page: number; pageSize?: number }) {
+  await requireAdmin();
+  const [snap, authUsers, configSnap] = await Promise.all([
+    adminDb().collection("users").select("username", "email", "faculty", "photo_url", "createdAt", "email_domain").get(),
+    listAllAuthUsers().catch((e) => {
+      console.warn("[data] Auth kullanıcıları listelenemedi:", e.message);
+      return null;
+    }),
+    adminDb().collection("app_config").doc("access").get(),
+  ]);
+  const authMap = new Map((authUsers ?? []).map((u) => [u.uid, u]));
+  const domainLabels = new Map<string, string>(
+    ((configSnap.get("domains") ?? []) as { domain: string; label?: string }[])
+      .filter((d) => d.label)
+      .map((d) => [d.domain, d.label!])
+  );
+
+  const all = snap.docs.map((d) => {
+    const r = toUserRow(d.id, d.data());
+    const a = authMap.get(r.uid);
+    const email = r.email || a?.email || "";
+    const domain = (d.get("email_domain") as string) || email.slice(email.lastIndexOf("@") + 1).toLowerCase();
+    // Auth listesi alınamadıysa durumu bilinmiyor; "silinmiş" demeyelim.
+    const status: UserStatus | null = !authUsers
+      ? null
+      : !a
+        ? "deleted"
+        : a.disabled
+          ? "disabled"
+          : a.emailVerified
+            ? "verified"
+            : "unverified";
+    return {
+      ...r,
+      email,
+      domain,
+      university: domainLabels.get(domain) ?? "",
+      status,
+      lastSignIn: a?.metadata.lastSignInTime ? new Date(a.metadata.lastSignInTime) : null,
+    };
+  });
+  type Row = (typeof all)[number];
+
+  const term = (f.q ?? "").trim().toLocaleLowerCase("tr-TR");
+  const test = {
+    q: (r: Row) =>
+      !term ||
+      [r.username, r.email, r.faculty, r.uid, r.university].some((v) => v.toLocaleLowerCase("tr-TR").includes(term)),
+    domain: (r: Row) => !f.domain || r.domain === f.domain,
+    faculty: (r: Row) => !f.faculty || (f.faculty === NO_FACULTY ? !r.faculty : r.faculty === f.faculty),
+    status: (r: Row) => !f.status || r.status === f.status,
+  };
+  const keys = Object.keys(test) as (keyof typeof test)[];
+  const matchExcept = (r: Row, skip?: keyof typeof test) => keys.every((k) => k === skip || test[k](r));
+
+  const facet = (skip: keyof typeof test, valueOf: (r: Row) => string, labelOf: (v: string) => string): Facet[] => {
+    const counts = new Map<string, number>();
+    all.filter((r) => matchExcept(r, skip)).forEach((r) => counts.set(valueOf(r), (counts.get(valueOf(r)) ?? 0) + 1));
+    return [...counts.entries()]
+      .map(([value, count]) => ({ value, label: labelOf(value), count }))
+      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, "tr"));
+  };
+
+  const facets = {
+    domain: facet(
+      "domain",
+      (r) => r.domain,
+      (v) => (domainLabels.get(v) ? `${domainLabels.get(v)} (@${v})` : v ? `@${v}` : "Bilinmiyor")
+    ),
+    faculty: facet(
+      "faculty",
+      (r) => r.faculty || NO_FACULTY,
+      (v) => (v === NO_FACULTY ? "Belirtilmemiş" : v)
+    ),
+    status: USER_STATUSES.map((s) => ({
+      value: s.key,
+      label: s.label,
+      count: all.filter((r) => matchExcept(r, "status") && r.status === s.key).length,
+    })),
+  };
+
+  const rows = all.filter((r) => matchExcept(r));
   rows.sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
 
-  const total = rows.length;
-  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
-
-  // Son giriş ve hesap durumu Firebase Auth'ta.
-  const authMap = new Map<string, UserRecord>();
-  if (pageRows.length) {
-    try {
-      const res = await adminAuth().getUsers(pageRows.map((r) => ({ uid: r.uid })));
-      res.users.forEach((u) => authMap.set(u.uid, u));
-    } catch (e) {
-      console.warn("[data] Auth bilgisi alınamadı:", (e as Error).message);
-    }
-  }
-
   return {
-    total,
-    rows: pageRows.map((r) => {
-      const a = authMap.get(r.uid);
-      return {
-        ...r,
-        lastSignIn: a?.metadata.lastSignInTime ? new Date(a.metadata.lastSignInTime) : null,
-        emailVerified: a?.emailVerified ?? null,
-        disabled: a?.disabled ?? false,
-        inAuth: !!a,
-      };
-    }),
+    total: rows.length,
+    overall: all.length,
+    authAvailable: !!authUsers,
+    facets,
+    rows: rows.slice((page - 1) * pageSize, page * pageSize),
   };
 }
 
