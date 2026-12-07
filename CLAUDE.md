@@ -39,8 +39,21 @@ Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 | `blocks` | `blocker_id`, `blocked_id` | — |
 | `feedback` (öneri/şikayet) | `user_id` | `created_at` |
 | `account_requests` (hesap talepleri) | `user_id` | `created_at` |
+| `public_requests` (giriş ekranı talepleri, oturumsuz) | `contact_email` | `created_at` |
+| `app_config/access` (erişim ayarı, tek belge) | — | `updated_at` |
 
-`feedback` ve `account_requests` kayıtlarını `src/firebase/support.ts` yazar. Kayıt durumunu (`status`) sadece admin değiştirir.
+`feedback`, `account_requests` ve `public_requests` kayıtlarını `src/firebase/support.ts` yazar. Kayıt durumunu (`status`) sadece admin değiştirir.
+
+## Uzantı (e-posta domain) erişim modeli
+
+Kim kayıt olabilir ve kim kimi görür, `app_config/access` belgesinden belirlenir. Belgeyi admin panelindeki **Mail uzantıları** ekranı yönetir. Uygulamadaki karşılığı `src/firebase/access.ts` ve `src/context/AccessContext.tsx`.
+
+- `domains` / `allowed_domains`: kayıt olabilecek uzantılar. Kontrol sadece **kayıtta** yapılır; listeden çıkarılan bir uzantının mevcut kullanıcıları giriş yapabilir. Belge yoksa varsayılan `ogr.deu.edu.tr`.
+- `share_groups`: `{ section, domains }`. Bölümler: `feed` (Akış), `faculty` (Fakültem), `market` (İlanlar), `people` (kullanıcı arama/mesajlaşma). Varsayılan olarak herkes sadece kendi uzantısını görür; bir grup görünürlüğü genişletir, grubu silmek sadece daraltır.
+- `users`, `posts`, `faculty_posts`, `listings` belgeleri yazanın uzantısını **`email_domain`** alanında taşır. Bu koleksiyonlara yazan her yeni kod `email_domain: emailDomain(user.email)` eklemeli, yoksa kayıt hiçbir akışta görünmez.
+- Bölüm sorguları `subscribeScoped()` / `useSectionDomains()` üzerinden yapılır: `email_domain in [görünür uzantılar]` (en fazla 30). Bileşik indeks eksikse sorgu istemci filtresine düşer, indeks bağlantısı konsola yazılır.
+- Bu izolasyon **istemci sorgularıyla** sağlanıyor, Firestore kurallarıyla değil. API'yi doğrudan kullanan biri başka uzantıların verisini okuyabilir.
+- Eski kayıtların `email_domain` alanı, Mail uzantıları ekranındaki "Eksik uzantıları doldur" butonuyla doldurulur.
 
 ## Admin paneli (`admin-panel/`)
 
@@ -53,7 +66,7 @@ $env:FIREBASE_SERVICE_ACCOUNT = 'C:\yol\anahtar.json'; npm run dev
 node scripts/set-admin.mjs <eposta> <anahtar.json> [--remove]   # admin yetkisi ver/kaldır
 ```
 
-- Sayfalar: Genel bakış (KPI), Kullanıcılar (liste + detay), Öneri ve şikayetler. Mail gönderme bilerek yok.
+- Sayfalar: Genel bakış (KPI), Kullanıcılar (liste + detay), Öneri ve şikayetler, Talepler (giriş ekranı + hesap talepleri), Mail uzantıları. Mail gönderme bilerek yok.
 - Giriş: Firebase e-posta/şifre girişi yapılır, `/api/session` token'daki `admin: true` yetkisini kontrol eder ve `__session` çerezini verir.
 - **Her veri fonksiyonu (`src/lib/data.ts`) ve Server Action önce `requireAdmin()` çağırmalı.** Next.js layout ile sayfayı paralel render eder, layout'taki kontrol tek başına veriyi korumaz.
 - `cacheComponents` kapalı; panelin tamamı dinamik.

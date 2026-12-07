@@ -6,6 +6,7 @@ import { onAuthStateChanged, User } from "firebase/auth";
 import { auth } from "./src/firebase/firebaseConfig";
 import LoginScreen from "./src/screens/LoginScreen";
 import RegisterScreen from "./src/screens/RegisterScreen";
+import PublicRequestScreen from "./src/screens/PublicRequestScreen";
 import RootNavigator from "./src/navigation/RootNavigator";
 import { createUserIfNotExists } from "./src/firebase/user";
 
@@ -50,6 +51,7 @@ export default function App() {
               component={RegisterScreen}
               options={{ headerShown: true, title: "Kayıt Ol" }}
             />
+            <Stack.Screen name="PublicRequest" component={PublicRequestScreen} />
           </>
         )}
       </Stack.Navigator>

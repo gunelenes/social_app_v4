@@ -5,18 +5,31 @@ import {
   signOut,
 } from "firebase/auth";
 import { auth } from "./firebaseConfig";
+import { emailDomain, fetchAccessConfig, isEmailAllowed } from "./access";
 
-const ALLOWED_DOMAIN = "@ogr.deu.edu.tr";
+/** Uzantı izinli değilse fırlatılır; kayıt ekranı bu kodla talep formunu önerir. */
+export class DomainNotAllowedError extends Error {
+  code = "domain-not-allowed";
+  domain: string;
+  constructor(domain: string) {
+    super(
+      domain
+        ? `"@${domain}" uzantılı e-posta adresleri şu an sisteme kayıt olamıyor.`
+        : "Geçerli bir e-posta adresi gir."
+    );
+    this.domain = domain;
+  }
+}
 
-// 📌 Domain kontrol
-const isAllowedEmail = (email: string) =>
-  email.endsWith(ALLOWED_DOMAIN);
+/** Kayıt olabilecek uzantılar admin panelinden yönetilir (app_config/access). */
+export const assertEmailAllowed = async (email: string) => {
+  const config = await fetchAccessConfig();
+  if (!isEmailAllowed(config, email)) throw new DomainNotAllowedError(emailDomain(email));
+};
 
 // 🟢 Register
 export const register = async (email: string, password: string) => {
-  if (!isAllowedEmail(email)) {
-    throw new Error("Sadece @ogr.deu.edu.tr uzantılı mail kabul edilir.");
-  }
+  await assertEmailAllowed(email);
 
   const userCredential = await createUserWithEmailAndPassword(
     auth,
@@ -31,11 +44,9 @@ export const register = async (email: string, password: string) => {
 };
 
 // 🔵 Login
+// Uzantı kontrolü yalnızca kayıtta yapılır: listeden çıkarılan bir uzantı yeni
+// kayıtları durdurur, mevcut kullanıcıların hesabını kilitlemez.
 export const login = async (email: string, password: string) => {
-  if (!isAllowedEmail(email)) {
-    throw new Error("Geçersiz mail uzantısı.");
-  }
-
   const userCredential = await signInWithEmailAndPassword(
     auth,
     email,

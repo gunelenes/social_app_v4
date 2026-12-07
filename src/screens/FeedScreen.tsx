@@ -19,6 +19,7 @@ import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestor
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import { useSafety } from "../context/SafetyContext";
+import { useSectionDomains } from "../context/AccessContext";
 
 export default function FeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -28,6 +29,7 @@ export default function FeedScreen({ navigation }: any) {
   // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
   const [optionsMuted, setOptionsMuted] = useState(false);
   const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
+  const { domains: feedDomains, key: feedKey, ready: accessReady } = useSectionDomains("feed");
 
   const openPostOptions = (post: any) => {
     setOptionsMuted(mutedIds.has(post.user_id));
@@ -67,13 +69,15 @@ export default function FeedScreen({ navigation }: any) {
     return date.toLocaleDateString("tr-TR");
   };
 
+  // Admin paylaşım gruplarını değiştirince (feedKey) akış yeniden sorgulanır.
   useEffect(() => {
-    const unsub = subscribeHomeFeedPosts((data) => {
+    if (!accessReady) return;
+    const unsub = subscribeHomeFeedPosts(feedDomains, (data) => {
       setPosts(data);
       setLoading(false);
     });
     return unsub;
-  }, []);
+  }, [accessReady, feedKey]);
 
   useEffect(() => {
     const unsubs: any[] = [];

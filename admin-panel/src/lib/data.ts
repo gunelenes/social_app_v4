@@ -370,3 +370,81 @@ export async function setFeedbackStatus(id: string, status: FeedbackStatus, admi
     updated_at: Timestamp.now(),
   });
 }
+
+/* ========== TALEPLER ========== */
+
+export type PublicRequestStatus = "open" | "resolved";
+export type AccountRequestStatus = "pending" | "in_progress" | "completed" | "rejected";
+
+/** Giriş ekranından (oturumsuz) gelen talepler */
+export async function listPublicRequests() {
+  await requireAdmin();
+  const snap = await adminDb().collection("public_requests").orderBy("created_at", "desc").limit(500).get();
+  return snap.docs.map((d) => {
+    const x = d.data();
+    return {
+      id: d.id,
+      type: (x.type as string) ?? "other",
+      contactEmail: (x.contact_email as string) ?? "",
+      university: (x.university as string) ?? "",
+      message: (x.message as string) ?? "",
+      status: ((x.status as string) ?? "open") as PublicRequestStatus,
+      platform: (x.platform as string) ?? "",
+      createdAt: toDate(x.created_at),
+    };
+  });
+}
+
+export async function setPublicRequestStatus(id: string, status: PublicRequestStatus, adminUid: string) {
+  await requireAdmin();
+  await adminDb().collection("public_requests").doc(id).update({
+    status,
+    resolved_by: status === "resolved" ? adminUid : null,
+    updated_at: Timestamp.now(),
+  });
+}
+
+/** Uygulamadaki "Taleplerim" ekranından gelen hesap talepleri */
+export async function listAccountRequests() {
+  await requireAdmin();
+  const snap = await adminDb().collection("account_requests").orderBy("created_at", "desc").limit(500).get();
+  const items = snap.docs.map((d) => {
+    const x = d.data();
+    return {
+      id: d.id,
+      userId: x.user_id as string,
+      email: (x.email as string) ?? "",
+      type: (x.type as string) ?? "other",
+      newEmail: (x.new_email as string) ?? "",
+      message: (x.message as string) ?? "",
+      adminNote: (x.admin_note as string) ?? "",
+      status: ((x.status as string) ?? "pending") as AccountRequestStatus,
+      createdAt: toDate(x.created_at),
+    };
+  });
+  const uids = [...new Set(items.map((i) => i.userId).filter(Boolean))];
+  const names = new Map<string, string>();
+  if (uids.length) {
+    const docs = await adminDb().getAll(...uids.map((u) => adminDb().collection("users").doc(u)), {
+      fieldMask: ["username"],
+    });
+    docs.forEach((d) => d.exists && names.set(d.id, d.get("username") ?? ""));
+  }
+  return items.map((i) => ({ ...i, username: names.get(i.userId) ?? "" }));
+}
+
+/** Not kullanıcıya uygulamadaki "Taleplerim" ekranında görünür. */
+export async function setAccountRequestStatus(
+  id: string,
+  status: AccountRequestStatus,
+  adminNote: string,
+  adminUid: string
+) {
+  await requireAdmin();
+  await adminDb().collection("account_requests").doc(id).update({
+    status,
+    admin_note: adminNote || null,
+    handled_by: adminUid,
+    updated_at: Timestamp.now(),
+  });
+}

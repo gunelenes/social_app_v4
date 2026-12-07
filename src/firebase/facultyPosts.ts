@@ -11,7 +11,8 @@ import {
   runTransaction,
   getDocs
 } from "firebase/firestore";
-import { db } from "./firebaseConfig";
+import { auth, db } from "./firebaseConfig";
+import { emailDomain, subscribeScoped } from "./access";
 
 export const voteFacultyPoll = async (
   postId: string,
@@ -81,6 +82,7 @@ export const createFacultyPost = async (data: {
     const docRef = await addDoc(collection(db, "faculty_posts"), {
       ...data,
       comment_count: 0,
+      email_domain: emailDomain(auth.currentUser?.email),
       created_at: serverTimestamp(),
     });
 
@@ -94,24 +96,13 @@ export const createFacultyPost = async (data: {
 /* =====================================================
    📡 FAKÜLTE FEED DİNLEME
 ===================================================== */
+/** Aynı fakülte + görünür uzantılar (kendi uzantım + Fakültem paylaşım grupları). */
 export const subscribeFacultyFeedPosts = (
   faculty: string,
+  domains: string[],
   callback: (data: any[]) => void
-) => {
-  const q = query(
-    collection(db, "faculty_posts"),
-    where("faculty", "==", faculty),
-    orderBy("created_at", "desc")
-  );
-
-  return onSnapshot(q, (snapshot) => {
-    const posts = snapshot.docs.map((doc) => ({
-      id: doc.id,
-      ...doc.data(),
-    }));
-    callback(posts);
-  });
-};
+) =>
+  subscribeScoped("faculty_posts", [where("faculty", "==", faculty)], "created_at", domains, callback);
 
 /* =====================================================
    📊 ANKET – TEK OY GARANTİLİ (SERVER SIDE)

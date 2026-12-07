@@ -20,10 +20,12 @@ import DeleteAccountScreen from "../screens/DeleteAccountScreen";
 import FeedbackScreen from "../screens/FeedbackScreen";
 import AccountRequestsScreen from "../screens/AccountRequestsScreen";
 import { SafetyProvider } from "../context/SafetyContext";
+import { AccessProvider } from "../context/AccessContext";
 const Stack = createNativeStackNavigator();
 
 export default function RootNavigator() {
   return (
+    <AccessProvider>
     <SafetyProvider>
     <Stack.Navigator>
     
@@ -114,5 +116,6 @@ export default function RootNavigator() {
       <Stack.Screen name="AccountRequests" component={AccountRequestsScreen} />
     </Stack.Navigator>
     </SafetyProvider>
+    </AccessProvider>
   );
 }

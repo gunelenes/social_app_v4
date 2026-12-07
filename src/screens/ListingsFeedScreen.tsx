@@ -16,6 +16,8 @@ import {
   query,
 } from "firebase/firestore";
 import { db } from "../firebase/firebaseConfig";
+import { subscribeScoped } from "../firebase/access";
+import { useSectionDomains } from "../context/AccessContext";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -25,6 +27,7 @@ const IMAGE_WIDTH = width - 32;
 
 export default function ListingsFeedScreen({ navigation }: any) {
   const [listings, setListings] = useState<any[]>([]);
+  const { domains: marketDomains, key: marketKey, ready: accessReady } = useSectionDomains("market");
   const [imageIndices, setImageIndices] = useState<Record<string, number>>({});
 
   /* ---------------- HEADER ---------------- */
@@ -44,17 +47,10 @@ export default function ListingsFeedScreen({ navigation }: any) {
   }, []);
 
   /* ---------------- DATA ---------------- */
+  // Yalnızca görünür uzantılardaki ilanlar (kendi uzantım + İlanlar paylaşım grupları).
   useEffect(() => {
-    const q = query(
-      collection(db, "listings"),
-      orderBy("createdAt", "desc")
-    );
-
-    return onSnapshot(q, (snap) => {
-      const data = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }));
+    if (!accessReady) return;
+    return subscribeScoped("listings", [], "createdAt", marketDomains, (data) => {
       setListings(data);
 
       const indices: Record<string, number> = {};
@@ -63,7 +59,7 @@ export default function ListingsFeedScreen({ navigation }: any) {
       });
       setImageIndices(indices);
     });
-  }, []);
+  }, [accessReady, marketKey]);
 
   const handleScroll = (listingId: string, event: any) => {
     const contentOffsetX = event.nativeEvent.contentOffset.x;

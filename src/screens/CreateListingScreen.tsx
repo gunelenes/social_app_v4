@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { MediaTypeOptions } from "expo-image-picker";
 import { auth, db, storage } from "../firebase/firebaseConfig";
+import { emailDomain } from "../firebase/access";
 import {
   addDoc,
   collection,
@@ -164,6 +165,7 @@ export default function CreateListingScreen({ navigation }: any) {
         shortText: shortText.trim(),
         longText: longText.trim(),
         images: imageUrls,
+        email_domain: emailDomain(auth.currentUser?.email),
         createdAt: serverTimestamp(),
       });
 
