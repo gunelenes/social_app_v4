@@ -20,6 +20,9 @@ import { auth, functions, storage } from "./firebaseConfig";
 
 export type ModerationVerdict = "allow" | "sensitive" | "review" | "block";
 
+/** İçeriğin yayınlanacağı yer. Yorumlarda küfür/argo perdelenmez, doğrudan engellenir. */
+export type ModerationSurface = "post" | "comment" | "listing" | "profile";
+
 export type ModerationResult = {
   verdict: ModerationVerdict;
   reasons: string[];
@@ -41,7 +44,7 @@ export const isContentBlocked = (e: any): e is ContentBlockedError =>
   e?.code === "content-blocked";
 
 const callModerate = httpsCallable<
-  { texts: string[]; imagePaths: string[] },
+  { texts: string[]; imagePaths: string[]; surface?: ModerationSurface },
   ModerationResult
 >(functions, "moderateContent");
 
@@ -52,13 +55,14 @@ const callModerate = httpsCallable<
 export async function checkContent(input: {
   texts?: (string | undefined | null)[];
   imagePaths?: (string | undefined | null)[];
+  surface?: ModerationSurface;
 }): Promise<ModerationResult> {
   const texts = (input.texts ?? []).map((t) => (t ?? "").trim()).filter(Boolean);
   const imagePaths = (input.imagePaths ?? []).filter((p): p is string => !!p);
   if (texts.length === 0 && imagePaths.length === 0) return ALLOW;
 
   try {
-    const res = await callModerate({ texts, imagePaths });
+    const res = await callModerate({ texts, imagePaths, surface: input.surface });
     const data = res.data;
     if (
       data?.verdict === "block" ||
@@ -96,6 +100,7 @@ export async function discardUploads(paths: (string | undefined | null)[]) {
 export async function assertContentAllowed(input: {
   texts?: (string | undefined | null)[];
   imagePaths?: (string | undefined | null)[];
+  surface?: ModerationSurface;
 }): Promise<{ inReview: boolean; sensitive: boolean; message: string }> {
   const result = await checkContent(input);
   if (result.verdict === "block") {

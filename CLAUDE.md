@@ -68,14 +68,14 @@ firebase deploy --only functions
 ```
 
 - İki katman var:
-  - **Callable `moderateContent`:** Uygulama içerik yazmadan önce `src/firebase/moderation.ts` → `assertContentAllowed` ile bunu çağırır.
+  - **Callable `moderateContent`:** Uygulama içerik yazmadan önce `src/firebase/moderation.ts` → `assertContentAllowed` ile bunu çağırır. Yüzeyi `surface` parametresiyle iletir (yorumlarda `"comment"`); verilmezse `"post"` kuralları geçerlidir.
   - **Firestore tetikleyicileri (`triggers.ts`):** `posts`, `faculty_posts`, `posts/*/comments`, `listings` ve `users` koleksiyonlarındaki içeriği tekrar denetler. Asıl güvence budur.
 - **İstemciden yeni bir içerik yazma yolu eklenirse** hem `assertContentAllowed` çağrısını hem de `triggers.ts`'e bir tetikleyiciyi eklemeyi unutma.
 - Kararlar `allow` / `sensitive` / `review` / `block` olarak verilir (sırası bu, `stricter()` en serti seçer). Eşiklerin hepsi `functions/src/moderation/policy.ts` içindeki `THRESHOLDS`'ta.
   - `block`: tehdit, nefret söylemi, şiddet, uyuşturucu, silah, cinsel istismar, açık cinsel içerik, kişisel bilgi ifşası; görselde adult/violence `LIKELY` ve üstü.
-  - `sensitive`: her türlü küfür ve argo (kelime listesi dahil), hakaret, alkol/tütün, cinsel ima, gri alan; görselde racy `LIKELY` ve üstü. İçerik yayınlanır, akışta perdeli görünür.
+  - `sensitive`: her türlü küfür ve argo (kelime listesi dahil), hakaret, alkol/tütün, cinsel ima, gri alan; görselde racy `LIKELY` ve üstü. İçerik yayınlanır, akışta perdeli görünür. **İstisna:** yorumlarda (`surface: "comment"`) küfür/argo (kelime listesi veya Gemini `profanity`) doğrudan `block` olur; yüzey listesi `THRESHOLDS.text.profanityBlockSurfaces`.
   - `review`: yalnızca teknik belirsizlik (görsel taranamadı, dış URL, Gemini "severe" ama güveni 0.7'nin altında).
-- Kelime listesi `wordlist-tr.ts`'te: `profanity` isabeti → sensitive, `threat` (tehdit kalıbı) → block. Yeni bir kalıp ekledikten sonra `npm test` çalıştır: masum kelimeler listesi yanlış pozitifleri yakalar.
+- Kelime listesi `wordlist-tr.ts`'te: `profanity` isabeti → sensitive (yorumda block), `threat` (tehdit kalıbı) → block. Yeni bir kalıp ekledikten sonra `npm test` çalıştır: masum kelimeler listesi yanlış pozitifleri yakalar.
 - Gemini yanıt şeması (severity/category) değişirse `moderate.ts` → `TEXT_SCHEMA_VERSION` değerini artır, yoksa eski önbellek sonuçları kullanılır.
 - Denetlenen dokümana `moderation: { status, reason, reasons, content_hash, checked_at }` alanı yazılır.
   - `status` değerleri: `allowed`, `sensitive` (yayında, perdeli), `pending` (gizli, incelemede) veya `approved` (admin onayladı).

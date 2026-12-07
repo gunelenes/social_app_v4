@@ -80,6 +80,43 @@ describe("metin kararı", () => {
     }
   );
 
+  it("yorumda kelime listesindeki küfür doğrudan engellenir", () => {
+    const d = decideText({ profanity: ["amk"], threat: [], mild: [] }, null, "comment");
+    expect(d.verdict).toBe("block");
+    expect(shortReason(d)).toBe("küfür/argo");
+    expect(userMessage(d)).toContain("yayınlanmadı");
+  });
+
+  it("yorumda Gemini sensitive:profanity (argo) engellenir", () => {
+    const d = decideText(
+      noWords,
+      { severity: "sensitive", category: "profanity", confidence: 0.8, reason: "" },
+      "comment"
+    );
+    expect(d.verdict).toBe("block");
+  });
+
+  it("yorumda küfür dışındaki hassas içerik perdeli kalır", () => {
+    const d = decideText(
+      noWords,
+      { severity: "sensitive", category: "alcohol_tobacco", confidence: 0.8, reason: "" },
+      "comment"
+    );
+    expect(d.verdict).toBe("sensitive");
+  });
+
+  it.each(["post", "listing", "profile"] as const)("%s yüzeyinde küfür hassas kalır", (surface) => {
+    expect(decideText({ profanity: ["amk"], threat: [], mild: [] }, null, surface).verdict).toBe(
+      "sensitive"
+    );
+    const d = decideText(
+      noWords,
+      { severity: "sensitive", category: "profanity", confidence: 0.8, reason: "" },
+      surface
+    );
+    expect(d.verdict).toBe("sensitive");
+  });
+
   it("Gemini yoksa yalnızca kelime listesi geçerlidir", () => {
     expect(decideText(noWords, null).verdict).toBe("allow");
   });

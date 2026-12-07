@@ -6,6 +6,7 @@ import { classifyText } from "./gemini.js";
 import type { StorageRef } from "./paths.js";
 import {
   IMAGE_ERROR_DECISION,
+  blocksProfanity,
   combine,
   decideImage,
   decideText,
@@ -13,6 +14,7 @@ import {
   userMessage,
   type PartDecision,
   type SafeSearchScores,
+  type Surface,
   type TextAiResult,
   type Verdict,
 } from "./policy.js";
@@ -25,7 +27,12 @@ import { checkWordlist } from "./wordlist-tr.js";
  * ile tetikleyicinin kontrolü aynı metin/görsel için iki kez ücret ödetmez.
  */
 
-export type ModerationInput = { texts: string[]; images: StorageRef[] };
+export type ModerationInput = {
+  texts: string[];
+  images: StorageRef[];
+  /** Yayın yüzeyi; verilmezse "post" kuralları geçerlidir. */
+  surface?: Surface;
+};
 
 export type ModerationOutcome = {
   verdict: Verdict;
@@ -52,7 +59,7 @@ export async function moderate(
   const texts = input.texts.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean);
 
   const [text, images] = await Promise.all([
-    texts.length > 0 ? moderateTexts(texts, opts) : Promise.resolve(null),
+    texts.length > 0 ? moderateTexts(texts, input.surface ?? "post", opts) : Promise.resolve(null),
     Promise.all(
       input.images.map(async (ref) => ({ ref, decision: await moderateImage(ref) }))
     ),
@@ -64,7 +71,11 @@ export async function moderate(
 
 /* ---------------- METİN ---------------- */
 
-async function moderateTexts(texts: string[], opts: ModerationOptions): Promise<PartDecision> {
+async function moderateTexts(
+  texts: string[],
+  surface: Surface,
+  opts: ModerationOptions
+): Promise<PartDecision> {
   const profanity = new Set<string>();
   const threat = new Set<string>();
   const mild = new Set<string>();
@@ -76,10 +87,14 @@ async function moderateTexts(texts: string[], opts: ModerationOptions): Promise<
   }
   const wordlist = { profanity: [...profanity], threat: [...threat], mild: [...mild] };
 
-  // Tehdit kalıbı zaten engelliyorsa Gemini kotası harcanmaz. Küfür isabetinde Gemini
-  // yine çağrılır: küfürlü metin ayrıca tehdit/nefret içeriyorsa engellenmeli.
+  // Tehdit kalıbı zaten engelliyorsa Gemini kotası harcanmaz. Küfür isabetinde (perdeli
+  // yüzeylerde) Gemini yine çağrılır: küfürlü metin ayrıca tehdit/nefret içeriyorsa engellenmeli.
   if (wordlist.threat.length > 0) {
     return { verdict: "block", reasons: ["text.wordlist=threat"] };
+  }
+  // Küfürün engellendiği yüzeyde (yorum) kelime listesi isabeti yeterli, Gemini çağrılmaz.
+  if (wordlist.profanity.length > 0 && blocksProfanity(surface)) {
+    return { verdict: "block", reasons: ["text.wordlist=profanity"] };
   }
 
   // Anahtardaki sürüm, Gemini şeması değişince eski önbellek sonuçlarını geçersiz kılar.
@@ -108,7 +123,7 @@ async function moderateTexts(texts: string[], opts: ModerationOptions): Promise<
     }
   }
 
-  return decideText(wordlist, ai);
+  return decideText(wordlist, ai, surface);
 }
 
 /* ---------------- GÖRSEL ---------------- */

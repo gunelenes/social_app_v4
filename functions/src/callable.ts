@@ -2,6 +2,7 @@ import { getStorage } from "firebase-admin/storage";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { GEMINI_API_KEY, GEMINI_MODEL } from "./config.js";
 import { moderate } from "./moderation/moderate.js";
+import { SURFACES, type Surface } from "./moderation/policy.js";
 
 /*
  * Uygulama içerik yazmadan önce bunu çağırır; kullanıcı engellenirse sebebini
@@ -19,7 +20,15 @@ export const moderateContent = onCall(
     const uid = request.auth?.uid;
     if (!uid) throw new HttpsError("unauthenticated", "Giriş yapmalısın.");
 
-    const data = (request.data ?? {}) as { texts?: unknown; imagePaths?: unknown };
+    const data = (request.data ?? {}) as {
+      texts?: unknown;
+      imagePaths?: unknown;
+      surface?: unknown;
+    };
+    // Eski istemciler surface göndermez; "post" kuralları geçerli olur.
+    const surface: Surface = SURFACES.includes(data.surface as Surface)
+      ? (data.surface as Surface)
+      : "post";
     const texts = Array.isArray(data.texts) ? data.texts : [];
     const imagePaths = Array.isArray(data.imagePaths) ? data.imagePaths : [];
 
@@ -46,6 +55,7 @@ export const moderateContent = onCall(
       {
         texts: texts as string[],
         images: (imagePaths as string[]).map((path) => ({ bucket, path })),
+        surface,
       },
       { apiKey: GEMINI_API_KEY.value(), model: GEMINI_MODEL.value() }
     );

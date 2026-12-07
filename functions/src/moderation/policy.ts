@@ -4,6 +4,7 @@ import type { WordlistResult } from "./wordlist-tr.js";
  * Moderasyon kararı (hafiften serte):
  *   allow     → yayınla
  *   sensitive → yayınla, akışta "hassas içerik" perdesiyle göster (küfür, argo, alkol/tütün, gri alan)
+ *               Yorumlarda küfür/argo perdelenmez, doğrudan engellenir (THRESHOLDS.text.profanityBlockSurfaces).
  *   review    → gizle + incelemeye al (yalnızca teknik belirsizlik: görsel taranamadı, Gemini emin değil)
  *   block     → yayınlama (tehdit, nefret, şiddet, uyuşturucu, silah, cinsel istismar, açık cinsel içerik, ifşa)
  * Bütün eşikler burada. İlk haftaların moderation_queue kayıtlarına bakarak ayarla.
@@ -28,6 +29,10 @@ export type SafeSearchScores = {
   medical: Likelihood;
   spoof: Likelihood;
 };
+
+/** İçeriğin nerede yayınlanacağı. Yüzeye göre bazı kurallar sertleşir. */
+export type Surface = "post" | "comment" | "listing" | "profile";
+export const SURFACES: readonly Surface[] = ["post", "comment", "listing", "profile"];
 
 export type TextSeverity = "none" | "sensitive" | "severe";
 export type TextCategory =
@@ -65,6 +70,8 @@ export const THRESHOLDS = {
   text: {
     /** Gemini "severe" dese bile güveni bunun altındaysa engel yerine incelemeye alınır. */
     severeMinConfidence: 0.7,
+    /** Bu yüzeylerde küfür/argo perdelenmez, doğrudan engellenir. */
+    profanityBlockSurfaces: ["comment"] as readonly Surface[],
   },
 };
 
@@ -101,16 +108,25 @@ export const IMAGE_ERROR_DECISION = (code: string): PartDecision => ({
   reasons: [`image.error=${code}`],
 });
 
-export function decideText(wordlist: WordlistResult, ai: TextAiResult | null): PartDecision {
+/** Küfür/argo bu yüzeyde engellenir mi? */
+export const blocksProfanity = (surface: Surface) =>
+  THRESHOLDS.text.profanityBlockSurfaces.includes(surface);
+
+export function decideText(
+  wordlist: WordlistResult,
+  ai: TextAiResult | null,
+  surface: Surface = "post"
+): PartDecision {
   let verdict: Verdict = "allow";
   const reasons: string[] = [];
+  const profanityVerdict: Verdict = blocksProfanity(surface) ? "block" : "sensitive";
 
   if (wordlist.threat.length > 0) {
     verdict = "block";
     reasons.push("text.wordlist=threat");
   }
   if (wordlist.profanity.length > 0) {
-    verdict = stricter(verdict, "sensitive");
+    verdict = stricter(verdict, profanityVerdict);
     reasons.push("text.wordlist=profanity");
   }
 
@@ -121,7 +137,7 @@ export function decideText(wordlist: WordlistResult, ai: TextAiResult | null): P
       verdict = stricter(verdict, v);
       reasons.push(tag);
     } else if (ai.severity === "sensitive") {
-      verdict = stricter(verdict, "sensitive");
+      verdict = stricter(verdict, ai.category === "profanity" ? profanityVerdict : "sensitive");
       reasons.push(tag);
     }
   } else {

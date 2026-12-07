@@ -14,7 +14,13 @@ import {
 import { GEMINI_API_KEY, GEMINI_MODEL } from "./config.js";
 import { contentHash, moderate, type ModerationOutcome } from "./moderation/moderate.js";
 import { storageRefFromUrl, type StorageRef } from "./moderation/paths.js";
-import { shortReason, stricter, userMessage, type Verdict } from "./moderation/policy.js";
+import {
+  shortReason,
+  stricter,
+  userMessage,
+  type Surface,
+  type Verdict,
+} from "./moderation/policy.js";
 
 /*
  * Asıl güvence: her yeni veya düzenlenen içerik sunucuda tekrar denetlenir.
@@ -28,6 +34,8 @@ import { shortReason, stricter, userMessage, type Verdict } from "./moderation/p
  *
  * review/block durumunda moderation_queue'ya kayıt açılır (yalnızca Admin SDK okur).
  * sensitive içerik kuyruğa girmez; ilan ve profilde perde olmadığı için orada review gibi ele alınır.
+ * Yorumlarda küfür/argo perdelenmez, policy.ts bunu doğrudan block yapar (yorum silinir).
+ * Özel mesajlar (chats) bilerek denetlenmez: orada tetikleyici yok.
  */
 
 const OPTS = { secrets: [GEMINI_API_KEY] };
@@ -41,7 +49,7 @@ const urls = (...vals: unknown[]) =>
 
 /* ---------------- ORTAK ---------------- */
 
-async function run(ex: Extracted): Promise<ModerationOutcome> {
+async function run(ex: Extracted, surface: Surface): Promise<ModerationOutcome> {
   const refs: StorageRef[] = [];
   const external: string[] = [];
   for (const u of ex.imageUrls) {
@@ -51,7 +59,7 @@ async function run(ex: Extracted): Promise<ModerationOutcome> {
   }
 
   const outcome = await moderate(
-    { texts: ex.texts, images: refs },
+    { texts: ex.texts, images: refs, surface },
     { apiKey: GEMINI_API_KEY.value(), model: GEMINI_MODEL.value() }
   );
 
@@ -118,6 +126,7 @@ async function deleteFiles(fileUrls: string[]) {
  */
 async function handleCreated(opts: {
   collection: string;
+  surface: Surface;
   ref: DocumentReference;
   data: Record<string, any>;
   ownerId: string;
@@ -131,7 +140,7 @@ async function handleCreated(opts: {
   const hash = contentHash(opts.ex.texts, opts.ex.imageUrls);
   if (opts.data.moderation?.content_hash === hash) return;
 
-  const outcome = await run(opts.ex);
+  const outcome = await run(opts.ex, opts.surface);
   const verdict: Verdict = outcome.verdict;
 
   if (verdict === "allow") {
@@ -174,6 +183,7 @@ export const moderatePost = onDocumentCreated({ ...OPTS, document: "posts/{postI
   const data = snap.data();
   await handleCreated({
     collection: "posts",
+    surface: "post",
     ref: snap.ref,
     data,
     ownerId: str(data.user_id),
@@ -191,6 +201,7 @@ export const moderateFacultyPost = onDocumentCreated(
     const data = snap.data();
     await handleCreated({
       collection: "faculty_posts",
+      surface: "post",
       ref: snap.ref,
       data,
       ownerId: str(data.user_id),
@@ -211,6 +222,7 @@ export const moderateComment = onDocumentCreated(
     const postRef = getFirestore().collection("posts").doc(event.params.postId);
     await handleCreated({
       collection: "comments",
+      surface: "comment",
       ref: snap.ref,
       data,
       ownerId: str(data.user_id),
@@ -261,7 +273,7 @@ export const moderateListing = onDocumentWritten(
     const hash = contentHash(ex.texts, ex.imageUrls);
     const ownerId = str(data.uid);
 
-    const outcome = await run(ex);
+    const outcome = await run(ex, "listing");
 
     if (outcome.verdict === "allow") {
       await after.ref.update({ moderation: moderationField("allowed", outcome, hash) });
@@ -314,7 +326,7 @@ export const moderateProfile = onDocumentWritten(
     const after = event.data!.after;
     const data = after.data()!;
     const ex = profileEx(data);
-    const outcome = await run(ex);
+    const outcome = await run(ex, "profile");
 
     if (outcome.verdict === "allow") {
       await after.ref.update({
