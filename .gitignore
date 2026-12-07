@@ -36,6 +36,12 @@ yarn-error.*
 # typescript
 *.tsbuildinfo
 
+# Cloud Functions derleme çıktısı ve yerel ortam
+functions/lib/
+functions/.env.local
+.firebase/
+firebase-debug.log
+
 # generated native folders
 /ios
 /android

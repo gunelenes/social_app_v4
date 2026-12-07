@@ -16,6 +16,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { auth } from "../firebase/firebaseConfig";
 import { createPost } from "../firebase/posts";
+import { isContentBlocked, showBlockedAlert, showInReviewAlert } from "../firebase/moderation";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -96,13 +97,14 @@ export default function PostModalScreen({ navigation }: any) {
   const handleShare = async () => {
     try {
       setLoading(true);
+      let result: Awaited<ReturnType<typeof createPost>> | undefined;
 
       if (activeTab === "text") {
         if (!text.trim()) {
           Alert.alert("Hata", "Gönderi boş olamaz");
           return;
         }
-        await createPost({ type: "note", text });
+        result = await createPost({ type: "note", text });
       }
 
       if (activeTab === "image") {
@@ -110,7 +112,7 @@ export default function PostModalScreen({ navigation }: any) {
           Alert.alert("Hata", "Fotoğraf seçmelisin");
           return;
         }
-        await createPost({ type: "image", text, imageFile });
+        result = await createPost({ type: "image", text, imageFile });
       }
 
       if (activeTab === "file") {
@@ -118,7 +120,7 @@ export default function PostModalScreen({ navigation }: any) {
           Alert.alert("Hata", "Dosya seçmelisin");
           return;
         }
-        await createPost({ type: "file", text, file });
+        result = await createPost({ type: "file", text, file });
       }
 
       if (activeTab === "poll") {
@@ -128,7 +130,7 @@ export default function PostModalScreen({ navigation }: any) {
           Alert.alert("Hata", "Anket için soru ve en az 2 seçenek gerekir");
           return;
         }
-        await createPost({ type: "poll", text, pollOptions: cleanOptions });
+        result = await createPost({ type: "poll", text, pollOptions: cleanOptions });
       }
 
       setText("");
@@ -137,8 +139,16 @@ export default function PostModalScreen({ navigation }: any) {
       setFile(null);
       setPollOptions(["", ""]);
 
-      navigation.goBack();
+      if (result?.inReview) {
+        showInReviewAlert(result.message, () => navigation.goBack());
+      } else {
+        navigation.goBack();
+      }
     } catch (err: any) {
+      if (isContentBlocked(err)) {
+        showBlockedAlert(err);
+        return;
+      }
       console.log("POST ERROR:", err);
       Alert.alert("Hata", err?.message ?? "Bilinmeyen hata");
     } finally {

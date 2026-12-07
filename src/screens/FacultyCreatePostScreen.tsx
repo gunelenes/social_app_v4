@@ -19,6 +19,7 @@ import { auth, db, storage } from "../firebase/firebaseConfig";
 import { doc, getDoc } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { createFacultyPost } from "../firebase/facultyPosts";
+import { isContentBlocked, showBlockedAlert, showInReviewAlert } from "../firebase/moderation";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -159,13 +160,14 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
     try {
       setLoading(true);
       const uid = auth.currentUser!.uid;
+      let result: Awaited<ReturnType<typeof createFacultyPost>> | undefined;
 
       if (activeTab === "note") {
         if (!text.trim()) {
           Alert.alert("Hata", "Gönderi boş olamaz");
           return;
         }
-        await createFacultyPost({
+        result = await createFacultyPost({
           type: "note",
           text,
           faculty,
@@ -181,13 +183,10 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           return;
         }
 
-        const imageUrl = await uploadFile(
-          imageUri,
-          `faculty_images/${uid}/${Date.now()}.jpg`,
-          "image/jpeg"
-        );
+        const imagePath = `faculty_images/${uid}/${Date.now()}.jpg`;
+        const imageUrl = await uploadFile(imageUri, imagePath, "image/jpeg");
 
-        await createFacultyPost({
+        result = await createFacultyPost({
           type: "image",
           text,
           faculty,
@@ -195,6 +194,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           user_id: uid,
           profile_photo_url: profilePhoto,
           image_url: imageUrl,
+          image_path: imagePath,
         });
       }
 
@@ -210,7 +210,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           file.type
         );
 
-        await createFacultyPost({
+        result = await createFacultyPost({
           type: "file",
           text,
           faculty,
@@ -230,7 +230,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           return;
         }
 
-        await createFacultyPost({
+        result = await createFacultyPost({
           type: "poll",
           text,
           faculty,
@@ -248,8 +248,16 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
       setFile(null);
       setPollOptions(["", ""]);
 
-      navigation.goBack();
+      if (result?.inReview) {
+        showInReviewAlert(result.message, () => navigation.goBack());
+      } else {
+        navigation.goBack();
+      }
     } catch (err: any) {
+      if (isContentBlocked(err)) {
+        showBlockedAlert(err);
+        return;
+      }
       console.error("POST ERROR:", err);
       Alert.alert("Hata", err?.message ?? "Paylaşım başarısız");
     } finally {

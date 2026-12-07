@@ -22,6 +22,13 @@ import { auth } from "../firebase/firebaseConfig";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafety } from "../context/SafetyContext";
+import {
+  isContentBlocked,
+  isHiddenByModeration,
+  isPendingModeration,
+  showBlockedAlert,
+  showInReviewAlert,
+} from "../firebase/moderation";
 
 export default function CommentsModal({ route, navigation }: any) {
   const { postId } = route.params;
@@ -31,9 +38,10 @@ export default function CommentsModal({ route, navigation }: any) {
   const [isSending, setIsSending] = useState(false);
   const { isUserHidden } = useSafety();
 
-  // Sessize alınan / engellenen kullanıcıların yorumları gösterilmez
+  // Sessize alınan / engellenen kullanıcıların ve incelemedeki (başkasına ait) yorumlar gösterilmez
   const visibleComments = useMemo(
-    () => comments.filter((c) => !isUserHidden(c.user_id)),
+    () =>
+      comments.filter((c) => !isUserHidden(c.user_id) && !isHiddenByModeration(c, c.user_id)),
     [comments, isUserHidden]
   );
 
@@ -64,9 +72,14 @@ export default function CommentsModal({ route, navigation }: any) {
     setIsSending(true);
     
     try {
-      await createComment(postId, commentText);
+      const result = await createComment(postId, commentText);
       Keyboard.dismiss();
+      if (result.inReview) showInReviewAlert(result.message);
     } catch (error) {
+      if (isContentBlocked(error)) {
+        setText(commentText); // Kullanıcı düzeltebilsin
+        showBlockedAlert(error);
+      }
       //setText(commentText); // Hata olursa geri yükle
       //Alert.alert("Hata", "Yorum gönderilemedi");
     } finally {
@@ -156,6 +169,13 @@ export default function CommentsModal({ route, navigation }: any) {
                           {isOwner && (
                             <View style={styles.ownerBadge}>
                               <Text style={styles.ownerBadgeText}>Sen</Text>
+                            </View>
+                          )}
+                          {isOwner && isPendingModeration(item) && (
+                            <View style={[styles.ownerBadge, styles.pendingBadge]}>
+                              <Text style={[styles.ownerBadgeText, styles.pendingBadgeText]}>
+                                İncelemede
+                              </Text>
                             </View>
                           )}
                         </View>
@@ -353,6 +373,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: "#1e40af",
   },
+
+  pendingBadge: { backgroundColor: "#fef3c7", marginLeft: 6 },
+  pendingBadgeText: { color: "#92400e" },
 
   timestamp: {
     fontSize: 13,

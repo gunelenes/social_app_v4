@@ -16,6 +16,7 @@ import {
   getDownloadURL,
 } from "firebase/storage";
 import { db, auth, storage } from "./firebaseConfig";
+import { assertContentAllowed, discardUploads, isContentBlocked } from "./moderation";
 
 /* ================= TYPES ================= */
 
@@ -36,7 +37,7 @@ export type PollVote = {
    IMAGE UPLOAD (EXPO / RN SAFE)
 ========================================================= */
 
-export const uploadImage = async (file: any): Promise<string> => {
+export const uploadImage = async (file: any): Promise<{ url: string; path: string }> => {
   const user = auth.currentUser;
   if (!user) throw new Error("User not authenticated");
 
@@ -44,10 +45,11 @@ export const uploadImage = async (file: any): Promise<string> => {
   const blob = await response.blob();
 
   const filename = `${Date.now()}_${file.name ?? "image.jpg"}`;
-  const storageRef = ref(storage, `images/${user.uid}/${filename}`);
+  const path = `images/${user.uid}/${filename}`;
+  const storageRef = ref(storage, path);
 
   await uploadBytes(storageRef, blob);
-  return await getDownloadURL(storageRef);
+  return { url: await getDownloadURL(storageRef), path };
 };
 
 /* =========================================================
@@ -97,6 +99,7 @@ export const createPost = async (params: {
   const profile_photo_url = userData?.photo_url ?? ""; // Profil fotoğrafı alanını al
 
   let image_url = "";
+  let image_path = "";
   let file_url = "";
   let file_name = "";
   let file_type = "";
@@ -104,7 +107,9 @@ export const createPost = async (params: {
 
   /* IMAGE */
   if (params.type === "image" && params.imageFile) {
-    image_url = await uploadImage(params.imageFile);
+    const uploaded = await uploadImage(params.imageFile);
+    image_url = uploaded.url;
+    image_path = uploaded.path;
   }
 
   /* FILE */
@@ -124,6 +129,19 @@ export const createPost = async (params: {
     }));
   }
 
+  // Otomatik moderasyon: engellenirse görsel silinir ve ContentBlockedError fırlar.
+  let review;
+  try {
+    review = await assertContentAllowed({
+      texts: [params.text, ...poll_options.map((o) => o.text)],
+      imagePaths: [image_path],
+    });
+  } catch (e) {
+    // Ek dosya taranmaz ama paylaşım engellendiyse o da silinir.
+    if (isContentBlocked(e) && file_url) await discardUploads([file_url]);
+    throw e;
+  }
+
   // 2. Postu profile_photo_url ile kaydet
   await addDoc(collection(db, "posts"), {
     user_id: user.uid,
@@ -141,6 +159,8 @@ export const createPost = async (params: {
     created_date: serverTimestamp(),
     is_active: true,
   });
+
+  return review;
 };
 
 /* =========================================================

@@ -1,0 +1,15 @@
+import { initializeApp } from "firebase-admin/app";
+import { setGlobalOptions } from "firebase-functions/v2";
+import { REGION } from "./config.js";
+
+initializeApp();
+setGlobalOptions({ region: REGION, maxInstances: 10 });
+
+export { moderateContent } from "./callable.js";
+export {
+  moderatePost,
+  moderateFacultyPost,
+  moderateComment,
+  moderateListing,
+  moderateProfile,
+} from "./triggers.js";

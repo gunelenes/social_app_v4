@@ -23,6 +23,8 @@ import {
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import { useSafety } from "../context/SafetyContext";
+import { isHiddenByModeration, isPendingModeration } from "../firebase/moderation";
+import PendingBanner from "../components/PendingBanner";
 
 export default function FacultyFeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -42,7 +44,13 @@ export default function FacultyFeedScreen({ navigation }: any) {
 
   // Sessize alınan / engellenen kullanıcıların ve şikayet edilen paylaşımlar yalnızca bu kullanıcının akışından gizlenir
   const visiblePosts = useMemo(
-    () => posts.filter((p) => !isUserHidden(p.user_id) && !hiddenPostIds.has(p.id)),
+    () =>
+      posts.filter(
+        (p) =>
+          !isUserHidden(p.user_id) &&
+          !hiddenPostIds.has(p.id) &&
+          !isHiddenByModeration(p, p.user_id)
+      ),
     [posts, isUserHidden, hiddenPostIds]
   );
 
@@ -164,7 +172,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
           const totalVotes = pollOptions.reduce((s: number, o: any) => s + (o.votes || 0), 0);
           const maxVotes = Math.max(...pollOptions.map((o: any) => o.votes || 0), 0);
           const comments = (commentsMap[item.id] ?? []).filter(
-            (c) => !isUserHidden(c.user_id)
+            (c) => !isUserHidden(c.user_id) && !isHiddenByModeration(c, c.user_id)
           );
           const isMyPost = item.user_id === auth.currentUser?.uid;
 
@@ -172,6 +180,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
 
           return (
             <View style={styles.card}>
+              {isMyPost && isPendingModeration(item) && <PendingBanner />}
               {/* Header */}
               <View style={styles.cardHeader}>
               <TouchableOpacity

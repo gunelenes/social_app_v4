@@ -24,6 +24,12 @@ import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 
 import { auth, db, storage } from "../firebase/firebaseConfig";
+import {
+  assertContentAllowed,
+  isContentBlocked,
+  showBlockedAlert,
+  showInReviewAlert,
+} from "../firebase/moderation";
 import { subscribeMyProfilePosts, votePollSingleChoice } from "../firebase/posts";
 
 import {
@@ -212,18 +218,28 @@ export default function ProfileScreen({ navigation, route }: any) {
       const resp = await fetch(asset.uri);
       const blob = await resp.blob();
 
+      // Her yükleme ayrı dosyaya gider: kaydedilmeden (veya engellenince) mevcut
+      // profil fotoğrafının üzerine yazılmasın.
       const fileName = `avatar_${Date.now()}.jpg`;
-      const storagePath = `images/${user.uid}/avatar.jpg`;
+      const storagePath = `images/${user.uid}/${fileName}`;
       const storageRef = ref(storage, storagePath);
 
       await uploadBytes(storageRef, blob, {
         contentType: "image/jpeg",
       });
 
+      // Otomatik moderasyon: engellenirse dosya silinir ve ContentBlockedError fırlar.
+      const review = await assertContentAllowed({ imagePaths: [storagePath] });
+
       const url = await getDownloadURL(storageRef);
       setEditPhotoUrl(url);
+      if (review.inReview) showInReviewAlert(review.message);
 
     } catch (e: any) {
+      if (isContentBlocked(e)) {
+        showBlockedAlert(e);
+        return;
+      }
       console.log("Avatar upload error:", e?.message);
       Alert.alert("Hata", "Fotoğraf yüklenemedi. Tekrar dene.");
     } finally {
@@ -237,6 +253,18 @@ export default function ProfileScreen({ navigation, route }: any) {
 
     try {
       setSavingProfile(true);
+
+      // Otomatik moderasyon (bio). Fotoğraf seçilirken zaten denetlendi.
+      try {
+        const review = await assertContentAllowed({ texts: [editBio] });
+        if (review.inReview) showInReviewAlert(review.message);
+      } catch (e) {
+        if (isContentBlocked(e)) {
+          showBlockedAlert(e);
+          return;
+        }
+        throw e;
+      }
 
       const userRef = doc(db, "users", user.uid);
 

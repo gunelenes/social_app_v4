@@ -12,6 +12,7 @@ import {
   getDocs
 } from "firebase/firestore";
 import { db } from "./firebaseConfig";
+import { assertContentAllowed, discardUploads, isContentBlocked } from "./moderation";
 
 export const voteFacultyPoll = async (
   postId: string,
@@ -76,15 +77,31 @@ export const createFacultyPost = async (data: {
   file_url?: string;
   file_name?: string;
   poll_options?: { text: string; votes: number }[];
+  /** Görselin Storage path'i (moderasyon için; dokümana yazılmaz) */
+  image_path?: string;
 }) => {
+  const { image_path, ...postData } = data;
+
+  // Otomatik moderasyon: engellenirse görsel/dosya silinir ve ContentBlockedError fırlar.
+  let review;
+  try {
+    review = await assertContentAllowed({
+      texts: [postData.text, ...(postData.poll_options ?? []).map((o) => o.text)],
+      imagePaths: [image_path],
+    });
+  } catch (e) {
+    if (isContentBlocked(e) && postData.file_url) await discardUploads([postData.file_url]);
+    throw e;
+  }
+
   try {
     const docRef = await addDoc(collection(db, "faculty_posts"), {
-      ...data,
+      ...postData,
       comment_count: 0,
       created_at: serverTimestamp(),
     });
 
-    return docRef.id;
+    return { id: docRef.id, ...review };
   } catch (error) {
     console.error("❌ Faculty post oluşturma hatası:", error);
     throw error;

@@ -15,6 +15,12 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { doc, updateDoc } from "firebase/firestore";
 import { db, storage } from "../firebase/firebaseConfig";
+import {
+  assertContentAllowed,
+  isContentBlocked,
+  showBlockedAlert,
+  showInReviewAlert,
+} from "../firebase/moderation";
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
@@ -32,6 +38,8 @@ export default function EditListingScreen({ route, navigation }: any) {
   const [images, setImages] = useState<string[]>(listing.images || []);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  // Bu ekranda yeni yüklenen görseller: download URL → Storage path (moderasyon için)
+  const [newUploads, setNewUploads] = useState<Record<string, string>>({});
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -107,6 +115,7 @@ export default function EditListingScreen({ route, navigation }: any) {
       const downloadURL = await getDownloadURL(storageRef);
 
       setImages((prev) => [...prev, downloadURL]);
+      setNewUploads((prev) => ({ ...prev, [downloadURL]: filename }));
     } catch (error) {
       Alert.alert("Hata", "Fotoğraf yüklenemedi");
     } finally {
@@ -144,11 +153,23 @@ export default function EditListingScreen({ route, navigation }: any) {
 
     setIsSaving(true);
     try {
+      // Otomatik moderasyon: metinler ve yalnızca yeni eklenen görseller denetlenir.
+      const addedUrls = images.filter((u) => newUploads[u]);
+      const review = await assertContentAllowed({
+        texts: [shortText, longText],
+        imagePaths: addedUrls.map((u) => newUploads[u]),
+      });
+
       await updateDoc(doc(db, "listings", listing.id), {
         shortText: shortText.trim(),
         longText: longText.trim(),
         images: images,
       });
+
+      if (review.inReview) {
+        showInReviewAlert(review.message, () => navigation.goBack());
+        return;
+      }
       Alert.alert("Başarılı! ✅", "İlan güncellendi", [
         {
           text: "Tamam",
@@ -156,6 +177,13 @@ export default function EditListingScreen({ route, navigation }: any) {
         },
       ]);
     } catch (error) {
+      if (isContentBlocked(error)) {
+        // Yeni görseller silindi; ekrandan da kaldır.
+        setImages((prev) => prev.filter((u) => !newUploads[u]));
+        setNewUploads({});
+        showBlockedAlert(error);
+        return;
+      }
       Alert.alert("Hata", "İlan güncellenemedi. Lütfen tekrar deneyin.");
     } finally {
       setIsSaving(false);

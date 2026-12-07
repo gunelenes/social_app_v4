@@ -19,6 +19,7 @@ import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestor
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import { useSafety } from "../context/SafetyContext";
+import { isHiddenByModeration } from "../firebase/moderation";
 
 export default function FeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -146,7 +147,7 @@ export default function FeedScreen({ navigation }: any) {
           const totalVotes = pollOptions.reduce((s: number, o: any) => s + (o.votes || 0), 0);
           const maxVotes = Math.max(...pollOptions.map((o: any) => o.votes || 0), 0);
           const comments = (commentsMap[item.id] ?? []).filter(
-            (c) => !isUserHidden(c.user_id)
+            (c) => !isUserHidden(c.user_id) && !isHiddenByModeration(c, c.user_id)
           );
           const isMyPost = item.user_id === auth.currentUser?.uid;
 

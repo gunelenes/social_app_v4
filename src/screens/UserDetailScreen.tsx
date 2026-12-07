@@ -25,6 +25,7 @@ import {
   onSnapshot,
 } from "firebase/firestore";
 import { db, auth } from "../firebase/firebaseConfig";
+import { isHiddenByModeration } from "../firebase/moderation";
 import { votePollSingleChoice } from "../firebase/posts";
 import { describeMuteError, muteUser, unmuteUser } from "../firebase/mutes";
 import { blockUser, describeBlockError, unblockUser } from "../firebase/blocks";
@@ -145,14 +146,22 @@ export default function UserDetailScreen({ route, navigation }: any) {
     );
 
     const unsub = onSnapshot(q, (snap) => {
-      setPosts(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      // Pasif (ör. moderasyonla gizlenmiş) paylaşımlar başkalarının profil görünümünde çıkmaz.
+      setPosts(
+        snap.docs
+          .map((d) => ({ id: d.id, ...(d.data() as any) }))
+          .filter((p) => p.is_active !== false && !isHiddenByModeration(p, p.user_id))
+      );
       setLoading(false);
     });
 
     return unsub;
   }, [userId]);
 
-  const avatarUri = user?.photo_url || "https://i.pravatar.cc/150?img=3";
+  // Profil fotoğrafı/bio incelemedeyse (otomatik moderasyon) başkalarına gösterilmez.
+  const profileInReview = isHiddenByModeration(user, userId);
+  const avatarUri =
+    (!profileInReview && user?.photo_url) || "https://i.pravatar.cc/150?img=3";
 
   const formatDate = (timestamp: any) => {
     if (!timestamp?.toDate) return "";
@@ -274,7 +283,7 @@ export default function UserDetailScreen({ route, navigation }: any) {
 
               {!blockedMe && (
                 <Text style={styles.subText}>
-                  {user.bio || "DEÜ Öğrencisi 🎓 jikkkhcx"}
+                  {(!profileInReview && user.bio) || "DEÜ Öğrencisi 🎓 jikkkhcx"}
                 </Text>
               )}
 

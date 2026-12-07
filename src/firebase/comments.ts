@@ -12,6 +12,7 @@ import {
   increment,
 } from "firebase/firestore";
 import { db, auth } from "./firebaseConfig";
+import { assertContentAllowed } from "./moderation";
 
 /* ========== CREATE COMMENT ========== */
 
@@ -30,6 +31,9 @@ export const createComment = async (
   const username = userData?.username ?? user.email?.split("@")[0] ?? "unknown";
   const profile_photo_url = userData?.photo_url ?? ""; // Profil fotoğrafı bilgisini aldık
 
+  // Otomatik moderasyon: engellenirse ContentBlockedError fırlar.
+  const review = await assertContentAllowed({ texts: [text] });
+
   // 2. Yorumu profil fotoğrafı URL'si ile birlikte kaydediyoruz
   await addDoc(collection(db, "posts", postId, "comments"), {
     user_id: user.uid,
@@ -43,6 +47,8 @@ export const createComment = async (
   await updateDoc(doc(db, "posts", postId), {
     comment_count: increment(1),
   });
+
+  return review;
 };
 
 /* ========== DELETE COMMENT ========== */

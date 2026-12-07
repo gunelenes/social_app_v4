@@ -42,6 +42,33 @@ Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 
 `feedback` ve `account_requests` kayıtlarını `src/firebase/support.ts` yazar. Kayıt durumunu (`status`) sadece admin değiştirir.
 
+## Otomatik moderasyon (`functions/`)
+
+Cloud Functions (Node 22, TypeScript). Görseller Cloud Vision SafeSearch, metinler Türkçe kelime listesi + Gemini ile taranır. Özel mesajlar taranmaz.
+
+```powershell
+cd functions
+npm install
+npm run build          # tsc
+npm test               # vitest: kelime listesi, eşikler, URL çözme
+firebase deploy --only functions
+```
+
+- İki katman var:
+  - **Callable `moderateContent`:** Uygulama içerik yazmadan önce `src/firebase/moderation.ts` → `assertContentAllowed` ile bunu çağırır.
+  - **Firestore tetikleyicileri (`triggers.ts`):** `posts`, `faculty_posts`, `posts/*/comments`, `listings` ve `users` koleksiyonlarındaki içeriği tekrar denetler. Asıl güvence budur.
+- **İstemciden yeni bir içerik yazma yolu eklenirse** hem `assertContentAllowed` çağrısını hem de `triggers.ts`'e bir tetikleyiciyi eklemeyi unutma.
+- Kararlar `allow` / `review` / `block` olarak verilir. Eşiklerin hepsi `functions/src/moderation/policy.ts` içindeki `THRESHOLDS`'ta.
+- Kelime listesi `wordlist-tr.ts`'te. Yeni bir kalıp ekledikten sonra `npm test` çalıştır: masum kelimeler listesi yanlış pozitifleri yakalar.
+- Denetlenen dokümana `moderation: { status, reasons, content_hash, checked_at }` alanı yazılır.
+  - `status` değerleri: `allowed`, `pending` (gizli, incelemede) veya `approved` (admin onayladı).
+  - `pending` olan içerik okuma tarafında `isHiddenByModeration` ile başkalarından gizlenir.
+  - `posts` için ayrıca `is_active: false` yapılır.
+- `moderation_queue` (inceleme kuyruğu) ve `moderation_cache` koleksiyonlarına yalnızca Admin SDK erişir.
+- Bölge `functions/src/config.ts` → `REGION` sabitinde, uygulamadaki karşılığı `firebaseConfig.ts` → `FUNCTIONS_REGION`. İkisi aynı olmalı ve Firestore veritabanının konumuyla eşleşmeli.
+- Gizli anahtar `GEMINI_API_KEY` ile tanımlanır (`firebase functions:secrets:set`). Model adı `GEMINI_MODEL` parametresiyle verilir; varsayılanı `gemini-flash-lite-latest`.
+- `metro.config.js` kökteki `functions/` klasörünü paketleme dışında tutuyor. Engelleme kalıbı köke sabitli; `node_modules/@firebase/functions` etkilenmemeli.
+
 ## Admin paneli (`admin-panel/`)
 
 **Önce `admin-panel/AGENTS.md`'yi oku.** Next.js 16 eğitim verisindeki sürümden farklı. Kod yazmadan önce `admin-panel/node_modules/next/dist/docs/` altındaki ilgili rehbere bak.

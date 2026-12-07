@@ -16,6 +16,8 @@ import {
   query,
 } from "firebase/firestore";
 import { db } from "../firebase/firebaseConfig";
+import { isHiddenByModeration, isPendingModeration } from "../firebase/moderation";
+import PendingBanner from "../components/PendingBanner";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -51,10 +53,10 @@ export default function ListingsFeedScreen({ navigation }: any) {
     );
 
     return onSnapshot(q, (snap) => {
-      const data = snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }));
+      // İncelemedeki ilanlar (otomatik moderasyon) yalnızca sahibine gösterilir.
+      const data = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as any) }))
+        .filter((item) => !isHiddenByModeration(item, item.uid));
       setListings(data);
 
       const indices: Record<string, number> = {};
@@ -88,6 +90,7 @@ export default function ListingsFeedScreen({ navigation }: any) {
 
           return (
             <View style={styles.card}>
+              {isPendingModeration(item) && <PendingBanner />}
               {/* Header */}
               <View style={styles.cardHeader}>
                 {item.userPhoto ? (

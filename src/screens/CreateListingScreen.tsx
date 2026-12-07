@@ -17,6 +17,12 @@ import * as ImagePicker from "expo-image-picker";
 import { MediaTypeOptions } from "expo-image-picker";
 import { auth, db, storage } from "../firebase/firebaseConfig";
 import {
+  assertContentAllowed,
+  isContentBlocked,
+  showBlockedAlert,
+  showInReviewAlert,
+} from "../firebase/moderation";
+import {
   addDoc,
   collection,
   serverTimestamp,
@@ -114,20 +120,20 @@ export default function CreateListingScreen({ navigation }: any) {
 
   const uploadImages = async (uid: string) => {
     const urls: string[] = [];
+    const paths: string[] = [];
 
     for (const uri of images) {
       const blob = await (await fetch(uri)).blob();
-      const fileRef = ref(
-        storage,
-        `listings/${uid}/${Date.now()}`
-      );
+      const path = `listings/${uid}/${Date.now()}`;
+      const fileRef = ref(storage, path);
 
       await uploadBytes(fileRef, blob);
       const url = await getDownloadURL(fileRef);
       urls.push(url);
+      paths.push(path);
     }
 
-    return urls;
+    return { urls, paths };
   };
 
   const publishListing = async () => {
@@ -154,8 +160,13 @@ export default function CreateListingScreen({ navigation }: any) {
       const userSnap = await getDoc(doc(db, "users", uid));
       const userData = userSnap.data();
 
-      const imageUrls = await uploadImages(uid);
+      const { urls: imageUrls, paths: imagePaths } = await uploadImages(uid);
 
+      // Otomatik moderasyon: engellenirse görseller silinir ve ContentBlockedError fırlar.
+      const review = await assertContentAllowed({
+        texts: [shortText, longText],
+        imagePaths,
+      });
 
       await addDoc(collection(db, "listings"), {
         uid: uid,                              // ✅ userId DEĞİL
@@ -169,6 +180,11 @@ export default function CreateListingScreen({ navigation }: any) {
 
 
 
+      if (review.inReview) {
+        showInReviewAlert(review.message, () => navigation.goBack());
+        return;
+      }
+
       Alert.alert("Başarılı! 🎉", "İlan yayınlandı", [
         {
           text: "Tamam",
@@ -176,6 +192,10 @@ export default function CreateListingScreen({ navigation }: any) {
         },
       ]);
     } catch (e) {
+      if (isContentBlocked(e)) {
+        showBlockedAlert(e);
+        return;
+      }
       console.error("❌ publishListing error:", e);
       Alert.alert("Hata", "İlan yayınlanamadı. Lütfen tekrar deneyin.");
     } finally {

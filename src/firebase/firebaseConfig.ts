@@ -2,6 +2,10 @@ import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
+import { getFunctions } from "firebase/functions";
+
+/** functions/src/config.ts içindeki REGION ile aynı olmalı. */
+export const FUNCTIONS_REGION = "europe-west1";
 
 const firebaseConfig = {
   apiKey: "AIzaSyDbagyOd6xBwAXbyIQnthz9uJdCMEHE1Kc",
@@ -18,6 +22,7 @@ const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 export const db = getFirestore(app);
 export const storage = getStorage(app);
+export const functions = getFunctions(app, FUNCTIONS_REGION);
 
 console.log("🔥 Firebase initialized");
 console.log("📦 Storage bucket:", firebaseConfig.storageBucket);
