@@ -4,6 +4,8 @@ import {
   combine,
   decideImage,
   decideText,
+  shortReason,
+  stricter,
   userMessage,
   type SafeSearchScores,
 } from "../src/moderation/policy";
@@ -17,18 +19,19 @@ const scores = (over: Partial<SafeSearchScores>): SafeSearchScores => ({
   ...over,
 });
 
-const noWords = { severe: [], mild: [] };
+const noWords = { profanity: [], threat: [], mild: [] };
 
 describe("görsel eşikleri", () => {
   it.each([
     [{ adult: "POSSIBLE" }, "allow"],
-    [{ adult: "LIKELY" }, "review"],
+    [{ adult: "LIKELY" }, "block"],
     [{ adult: "VERY_LIKELY" }, "block"],
-    [{ violence: "LIKELY" }, "review"],
+    [{ violence: "POSSIBLE" }, "allow"],
+    [{ violence: "LIKELY" }, "block"],
     [{ violence: "VERY_LIKELY" }, "block"],
     [{ racy: "POSSIBLE" }, "allow"],
-    [{ racy: "LIKELY" }, "review"],
-    [{ racy: "VERY_LIKELY" }, "review"],
+    [{ racy: "LIKELY" }, "sensitive"],
+    [{ racy: "VERY_LIKELY" }, "sensitive"],
     [{ medical: "VERY_LIKELY" }, "allow"],
     [{ spoof: "VERY_LIKELY" }, "allow"],
   ] as const)("%o → %s", (over, expected) => {
@@ -37,8 +40,20 @@ describe("görsel eşikleri", () => {
 });
 
 describe("metin kararı", () => {
-  it("kelime listesi isabeti engeller", () => {
-    expect(decideText({ severe: ["amk"], mild: [] }, null).verdict).toBe("block");
+  it("kelime listesindeki küfür hassas olarak işaretlenir, engellenmez", () => {
+    expect(decideText({ profanity: ["amk"], threat: [], mild: [] }, null).verdict).toBe("sensitive");
+  });
+
+  it("kelime listesindeki tehdit kalıbı engeller", () => {
+    expect(decideText({ profanity: [], threat: ["oldurecegim"], mild: [] }, null).verdict).toBe("block");
+  });
+
+  it("küfürlü metinde Gemini ağır bir unsur bulursa engellenir", () => {
+    const d = decideText(
+      { profanity: ["amk"], threat: [], mild: [] },
+      { severity: "severe", category: "hate", confidence: 0.9, reason: "" }
+    );
+    expect(d.verdict).toBe("block");
   });
 
   it("Gemini severe + yüksek güven engeller", () => {
@@ -51,10 +66,19 @@ describe("metin kararı", () => {
     expect(d.verdict).toBe("review");
   });
 
-  it("Gemini borderline incelemeye alır", () => {
-    const d = decideText(noWords, { severity: "borderline", category: "insult", confidence: 0.8, reason: "" });
-    expect(d.verdict).toBe("review");
+  it("Gemini sensitive hassas olarak işaretler", () => {
+    const d = decideText(noWords, { severity: "sensitive", category: "alcohol_tobacco", confidence: 0.8, reason: "" });
+    expect(d.verdict).toBe("sensitive");
+    expect(shortReason(d)).toBe("alkol/tütün");
   });
+
+  it.each(["drugs", "weapons", "sexual_abuse", "threat", "violence"] as const)(
+    "Gemini severe:%s engeller",
+    (category) => {
+      const d = decideText(noWords, { severity: "severe", category, confidence: 0.9, reason: "" });
+      expect(d.verdict).toBe("block");
+    }
+  );
 
   it("Gemini yoksa yalnızca kelime listesi geçerlidir", () => {
     expect(decideText(noWords, null).verdict).toBe("allow");
@@ -62,15 +86,40 @@ describe("metin kararı", () => {
 });
 
 describe("birleştirme ve mesaj", () => {
+  it("sıralama: allow < sensitive < review < block", () => {
+    expect(stricter("allow", "sensitive")).toBe("sensitive");
+    expect(stricter("sensitive", "review")).toBe("review");
+    expect(stricter("review", "block")).toBe("block");
+    expect(stricter("sensitive", "allow")).toBe("sensitive");
+  });
+
+  it("taranamayan görsel hassas metni incelemeye çeker", () => {
+    const d = combine([
+      { verdict: "sensitive", reasons: ["text.wordlist=profanity"] },
+      { verdict: "review", reasons: ["image.error=vision"] },
+    ]);
+    expect(d.verdict).toBe("review");
+  });
+
+  it("sensitive mesajı perdeden bahseder", () => {
+    const d = { verdict: "sensitive" as const, reasons: ["text.wordlist=profanity"] };
+    expect(userMessage(d)).toContain("hassas");
+    expect(shortReason(d)).toBe("küfür/argo");
+  });
+
+  it("allow için kısa sebep boştur", () => {
+    expect(shortReason({ verdict: "allow", reasons: [] })).toBe("");
+  });
+
   it("en sert sonuç geçerlidir", () => {
     const d = combine([
       { verdict: "allow", reasons: [] },
       { verdict: "review", reasons: ["image.racy=LIKELY"] },
-      { verdict: "block", reasons: ["text.wordlist=severe"] },
+      { verdict: "block", reasons: ["text.wordlist=threat"] },
     ]);
     expect(d.verdict).toBe("block");
     expect(userMessage(d)).toContain("yayınlanmadı");
-    expect(userMessage(d)).toContain("küfür");
+    expect(userMessage(d)).toContain("tehdit");
   });
 
   it("review mesajı incelemeden bahseder", () => {

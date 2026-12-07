@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { tokenize } from "../src/moderation/normalize";
 import { checkWordlist } from "../src/moderation/wordlist-tr";
 
-const severe = (t: string) => checkWordlist(t).severe.length > 0;
+const profanity = (t: string) => checkWordlist(t).profanity.length > 0;
+const threat = (t: string) => checkWordlist(t).threat.length > 0;
+const severe = (t: string) => profanity(t) || threat(t);
 const mild = (t: string) => checkWordlist(t).mild.length > 0;
 
 describe("normalize", () => {
@@ -27,7 +29,7 @@ describe("normalize", () => {
   });
 });
 
-describe("kelime listesi: engellenmesi gerekenler", () => {
+describe("kelime listesi: yakalanması gerekenler", () => {
   it.each([
     "of amk sınav çok zordu",
     "a.m.k",
@@ -46,10 +48,13 @@ describe("kelime listesi: engellenmesi gerekenler", () => {
     "yavşak herif",
     "göt",
     "boktan bir gün",
-    "seni öldüreceğim",
-    "hepinizi gebertcem",
-  ])("%s", (text) => {
-    expect(severe(text)).toBe(true);
+  ])("küfür: %s", (text) => {
+    expect(profanity(text)).toBe(true);
+    expect(threat(text)).toBe(false);
+  });
+
+  it.each(["seni öldüreceğim", "hepinizi gebertcem"])("tehdit: %s", (text) => {
+    expect(threat(text)).toBe(true);
   });
 });
 

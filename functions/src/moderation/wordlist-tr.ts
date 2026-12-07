@@ -8,8 +8,8 @@ import { normalizedPhrase, tokenize } from "./normalize.js";
  *   - FOLDED_*:    ç ğ ö ş ü sadeleştirilmiş, ı korunmuş; ayrıca tekrar eden
  *                  harfleri teke indirilmiş hali de denenir ("siiiktir" → "siktir")
  *
- * SEVERE: isabet olursa içerik doğrudan engellenir (kullanıcı kararı: hedefsiz
- *         gündelik küfür de engellenir).
+ * SEVERE: küfür isabeti → içerik "hassas" (sensitive) olarak işaretlenir, engellenmez.
+ * PHRASE_SEVERE: tehdit kalıbı → içerik engellenir.
  * MILD:   tek başına karar vermez, Gemini'ye ipucu olarak gider.
  *
  * Yeni kalıp eklerken test/wordlist.test.ts içindeki masum kelime listesine
@@ -76,14 +76,17 @@ const FOLDED_MILD: RegExp[] = [
 ];
 
 export type WordlistResult = {
-  /** Engel sebebi olan isabetler */
-  severe: string[];
+  /** Küfür isabetleri: içerik hassas olarak işaretlenir */
+  profanity: string[];
+  /** Tehdit kalıbı isabetleri: içerik engellenir */
+  threat: string[];
   /** Gemini'ye ipucu olarak gidecek hafif isabetler */
   mild: string[];
 };
 
 export function checkWordlist(text: string): WordlistResult {
   const severe = new Set<string>();
+  const threat = new Set<string>();
   const mild = new Set<string>();
 
   for (const t of tokenize(text)) {
@@ -103,8 +106,8 @@ export function checkWordlist(text: string): WordlistResult {
   const phrase = normalizedPhrase(text);
   for (const re of PHRASE_SEVERE) {
     const m = phrase.match(re);
-    if (m) severe.add(m[0]);
+    if (m) threat.add(m[0]);
   }
 
-  return { severe: [...severe], mild: [...mild] };
+  return { profanity: [...severe], threat: [...threat], mild: [...mild] };
 }

@@ -46,6 +46,11 @@ type Props = {
    * bir anlığına "sessize alındı" görünümüne geçer.
    */
   isMuted?: boolean;
+  /**
+   * Menünün açılacağı adım. "reason": doğrudan şikayet sebebi seçimi
+   * (hassas içerik perdesindeki "Şikayet Et" butonu). Varsayılan "menu".
+   */
+  initialStep?: "menu" | "reason";
   onClose: () => void;
 };
 
@@ -61,6 +66,7 @@ export default function PostOptionsSheet({
   post,
   postCollection,
   isMuted = false,
+  initialStep = "menu",
   onClose,
 }: Props) {
   const [busy, setBusy] = useState(false);
@@ -72,11 +78,17 @@ export default function PostOptionsSheet({
   // Her yeni paylaşım için menü baştan başlar.
   useEffect(() => {
     if (post) {
-      setStep("menu");
+      setStep(initialStep);
       setReason(null);
       setNote("");
     }
-  }, [post?.id]);
+  }, [post?.id, initialStep]);
+
+  // Doğrudan sebep adımında açıldıysa geri, menüye değil kapatmaya gider.
+  const backFromReason = () => {
+    if (initialStep === "reason") handleClose();
+    else setStep("menu");
+  };
 
   const handleClose = () => {
     if (busy) return;
@@ -314,7 +326,7 @@ export default function PostOptionsSheet({
 
   const renderReasons = () => (
     <>
-      {renderHeader("Neden şikayet ediyorsun?", () => setStep("menu"))}
+      {renderHeader("Neden şikayet ediyorsun?", backFromReason)}
       {REPORT_REASONS.map((r) => (
         <TouchableOpacity
           key={r.key}
@@ -378,7 +390,7 @@ export default function PostOptionsSheet({
       onRequestClose={() => {
         // Android geri tuşu: önce bir önceki adıma dön
         if (step === "note") setStep("reason");
-        else if (step === "reason") setStep("menu");
+        else if (step === "reason") backFromReason();
         else handleClose();
       }}
     >

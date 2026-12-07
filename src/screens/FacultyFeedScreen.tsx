@@ -23,9 +23,15 @@ import {
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import { useSafety } from "../context/SafetyContext";
-import { isHiddenByModeration, isPendingModeration } from "../firebase/moderation";
+import {
+  isHiddenByModeration,
+  isPendingModeration,
+  isSensitive,
+  sensitiveReason,
+} from "../firebase/moderation";
 import PendingBanner from "../components/PendingBanner";
 import { useSectionDomains } from "../context/AccessContext";
+import SensitiveContentGate, { SensitiveCommentText } from "../components/SensitiveContentGate";
 
 export default function FacultyFeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -36,11 +42,14 @@ export default function FacultyFeedScreen({ navigation }: any) {
   const [optionsPost, setOptionsPost] = useState<any>(null);
   // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
   const [optionsMuted, setOptionsMuted] = useState(false);
+  // "Şikayet Et" (hassas içerik perdesi) menüyü doğrudan sebep adımında açar
+  const [optionsStep, setOptionsStep] = useState<"menu" | "reason">("menu");
   const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
   const { domains: facultyDomains, key: facultyKey, ready: accessReady } = useSectionDomains("faculty");
 
-  const openPostOptions = (post: any) => {
+  const openPostOptions = (post: any, step: "menu" | "reason" = "menu") => {
     setOptionsMuted(mutedIds.has(post.user_id));
+    setOptionsStep(step);
     setOptionsPost(post);
   };
 
@@ -179,6 +188,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
           return (
             <View style={styles.card}>
               {isMyPost && isPendingModeration(item) && <PendingBanner />}
+              {isMyPost && isSensitive(item) && <PendingBanner variant="sensitive" />}
               {/* Header */}
               <View style={styles.cardHeader}>
               <TouchableOpacity
@@ -222,6 +232,13 @@ export default function FacultyFeedScreen({ navigation }: any) {
 
               {/* Content */}
               <View style={styles.content}>
+                <SensitiveContentGate
+                  active={isSensitive(item) && !isMyPost}
+                  id={item.id}
+                  reason={sensitiveReason(item)}
+                  imageUrl={item.type === "image" ? item.image_url : undefined}
+                  onReport={() => openPostOptions(item, "reason")}
+                >
                 {item.type === "note" && <Text style={styles.text}>{item.text}</Text>}
 
                 {item.type === "image" && (
@@ -296,6 +313,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
                     </View>
                   </View>
                 )}
+                </SensitiveContentGate>
               </View>
 
               {/* Stats Footer */}
@@ -338,7 +356,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
                             >
                               @{c.username}
                             </Text>{" "}
-                            {c.text}
+                            <SensitiveCommentText comment={c} isOwner={isMyComment} />
                           </Text>
                         </View>
                       </View>
@@ -375,6 +393,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
       <PostOptionsSheet
         post={optionsPost}
         postCollection="faculty_posts"
+        initialStep={optionsStep}
         isMuted={optionsMuted}
         onClose={() => setOptionsPost(null)}
       />

@@ -22,6 +22,13 @@ type SafetyState = {
   isBlockedEitherWay: (uid?: string | null) => boolean;
   /** Sessize alınmış ya da iki yönden biri engellenmişse true (akış/yorum/arama filtresi). */
   isUserHidden: (uid?: string | null) => boolean;
+  /**
+   * Bu oturumda "Yine de Göster" ile açılan hassas içerik (paylaşım/yorum id'leri).
+   * Yalnızca bellekte tutulur; uygulama kapanınca perde geri gelir.
+   */
+  revealedIds: Set<string>;
+  reveal: (id: string) => void;
+  unreveal: (id: string) => void;
 };
 
 const SafetyContext = createContext<SafetyState | null>(null);
@@ -31,6 +38,20 @@ export function SafetyProvider({ children }: { children: ReactNode }) {
   const [blockedList, setBlockedList] = useState<BlockRecord[]>([]);
   const [blockedByList, setBlockedByList] = useState<BlockRecord[]>([]);
   const [hiddenList, setHiddenList] = useState<HiddenPost[]>([]);
+  const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
+
+  const reveal = useCallback((id: string) => {
+    setRevealedIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
+  }, []);
+
+  const unreveal = useCallback((id: string) => {
+    setRevealedIds((prev) => {
+      if (!prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.delete(id);
+      return next;
+    });
+  }, []);
 
   useEffect(() => subscribeMutedUsers(setMutedList), []);
   useEffect(() => subscribeMyBlocks(setBlockedList), []);
@@ -66,8 +87,11 @@ export function SafetyProvider({ children }: { children: ReactNode }) {
       hiddenPostIds,
       isBlockedEitherWay,
       isUserHidden,
+      revealedIds,
+      reveal,
+      unreveal,
     }),
-    [mutedList, blockedList, hiddenList, mutedIds, blockedIds, blockedByIds, hiddenPostIds, isBlockedEitherWay, isUserHidden]
+    [mutedList, blockedList, hiddenList, mutedIds, blockedIds, blockedByIds, hiddenPostIds, isBlockedEitherWay, isUserHidden, revealedIds, reveal, unreveal]
   );
 
   return <SafetyContext.Provider value={value}>{children}</SafetyContext.Provider>;

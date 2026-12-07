@@ -9,6 +9,7 @@ import {
   combine,
   decideImage,
   decideText,
+  shortReason,
   userMessage,
   type PartDecision,
   type SafeSearchScores,
@@ -29,7 +30,10 @@ export type ModerationInput = { texts: string[]; images: StorageRef[] };
 export type ModerationOutcome = {
   verdict: Verdict;
   reasons: string[];
+  /** Kullanıcıya gösterilen uzun açıklama */
   message: string;
+  /** Belgeye yazılan kısa sebep ("küfür/argo", "alkol/tütün"…) */
+  reason: string;
   text: PartDecision | null;
   images: { ref: StorageRef; decision: PartDecision }[];
 };
@@ -37,6 +41,8 @@ export type ModerationOutcome = {
 export type ModerationOptions = { apiKey: string; model: string };
 
 const CACHE = "moderation_cache";
+/** Gemini yanıt şeması (severity/category) değişince artır. */
+const TEXT_SCHEMA_VERSION = "v2";
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export async function moderate(
@@ -53,27 +59,31 @@ export async function moderate(
   ]);
 
   const overall = combine([...(text ? [text] : []), ...images.map((i) => i.decision)]);
-  return { ...overall, message: userMessage(overall), text, images };
+  return { ...overall, message: userMessage(overall), reason: shortReason(overall), text, images };
 }
 
 /* ---------------- METİN ---------------- */
 
 async function moderateTexts(texts: string[], opts: ModerationOptions): Promise<PartDecision> {
-  const severe = new Set<string>();
+  const profanity = new Set<string>();
+  const threat = new Set<string>();
   const mild = new Set<string>();
   for (const t of texts) {
     const r = checkWordlist(t);
-    r.severe.forEach((w) => severe.add(w));
+    r.profanity.forEach((w) => profanity.add(w));
+    r.threat.forEach((w) => threat.add(w));
     r.mild.forEach((w) => mild.add(w));
   }
-  const wordlist = { severe: [...severe], mild: [...mild] };
+  const wordlist = { profanity: [...profanity], threat: [...threat], mild: [...mild] };
 
-  // Kelime listesi zaten engelliyorsa Gemini kotası harcanmaz.
-  if (wordlist.severe.length > 0) {
-    return { verdict: "block", reasons: ["text.wordlist=severe"] };
+  // Tehdit kalıbı zaten engelliyorsa Gemini kotası harcanmaz. Küfür isabetinde Gemini
+  // yine çağrılır: küfürlü metin ayrıca tehdit/nefret içeriyorsa engellenmeli.
+  if (wordlist.threat.length > 0) {
+    return { verdict: "block", reasons: ["text.wordlist=threat"] };
   }
 
-  const key = "t_" + sha256(`${opts.model}\n${texts.join("\u0000")}`);
+  // Anahtardaki sürüm, Gemini şeması değişince eski önbellek sonuçlarını geçersiz kılar.
+  const key = `t_${TEXT_SCHEMA_VERSION}_` + sha256(`${opts.model}\n${texts.join("\u0000")}`);
   const cacheRef = getFirestore().collection(CACHE).doc(key);
 
   let ai: TextAiResult | null = null;
@@ -85,7 +95,12 @@ async function moderateTexts(texts: string[], opts: ModerationOptions): Promise<
   }
 
   if (!ai) {
-    ai = await classifyText({ apiKey: opts.apiKey, model: opts.model, texts, hints: wordlist.mild });
+    ai = await classifyText({
+      apiKey: opts.apiKey,
+      model: opts.model,
+      texts,
+      hints: [...wordlist.profanity, ...wordlist.mild],
+    });
     if (ai) {
       cacheRef
         .set({ kind: "text", ai, model: opts.model, checked_at: FieldValue.serverTimestamp() })

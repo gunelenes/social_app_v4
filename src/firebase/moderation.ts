@@ -7,16 +7,18 @@ import { auth, functions, storage } from "./firebaseConfig";
  * Otomatik içerik moderasyonu (istemci tarafı).
  *
  * İçerik yazılmadan önce `moderateContent` Cloud Function'ı çağrılır:
- *   allow  → normal devam
- *   review → içerik yazılır ama sunucu onu gizler (moderation.status = "pending")
- *   block  → yüklenen dosyalar silinir, içerik yazılmaz
+ *   allow     → normal devam
+ *   sensitive → içerik yazılır, sunucu "hassas" işaretler (moderation.status = "sensitive");
+ *               akışta başkalarına uyarı perdesiyle görünür
+ *   review    → içerik yazılır ama sunucu onu gizler (moderation.status = "pending")
+ *   block     → yüklenen dosyalar silinir, içerik yazılmaz
  *
  * Bu kontrol kullanıcıya anında geri bildirim içindir. Asıl güvence sunucudaki
  * Firestore tetikleyicileridir (functions/src/triggers.ts): uygulama atlatılsa
  * ya da bu çağrı başarısız olsa da içerik sunucuda tekrar denetlenir.
  */
 
-export type ModerationVerdict = "allow" | "review" | "block";
+export type ModerationVerdict = "allow" | "sensitive" | "review" | "block";
 
 export type ModerationResult = {
   verdict: ModerationVerdict;
@@ -58,7 +60,12 @@ export async function checkContent(input: {
   try {
     const res = await callModerate({ texts, imagePaths });
     const data = res.data;
-    if (data?.verdict === "block" || data?.verdict === "review" || data?.verdict === "allow") {
+    if (
+      data?.verdict === "block" ||
+      data?.verdict === "review" ||
+      data?.verdict === "sensitive" ||
+      data?.verdict === "allow"
+    ) {
       return data;
     }
     return ALLOW;
@@ -83,12 +90,13 @@ export async function discardUploads(paths: (string | undefined | null)[]) {
 
 /**
  * Denetimi yapar; engellenirse dosyaları silip ContentBlockedError fırlatır.
- * Sınırdaysa (review) true döner: içerik yazılır, kullanıcıya bilgi verilmeli.
+ * İncelemeye alındıysa `inReview`, hassas işaretlendiyse `sensitive` true döner:
+ * içerik yazılır, kullanıcıya bilgi verilmeli.
  */
 export async function assertContentAllowed(input: {
   texts?: (string | undefined | null)[];
   imagePaths?: (string | undefined | null)[];
-}): Promise<{ inReview: boolean; message: string }> {
+}): Promise<{ inReview: boolean; sensitive: boolean; message: string }> {
   const result = await checkContent(input);
   if (result.verdict === "block") {
     await discardUploads(input.imagePaths ?? []);
@@ -96,8 +104,18 @@ export async function assertContentAllowed(input: {
       result.message || "İçeriğin topluluk kurallarına aykırı olduğu için yayınlanmadı."
     );
   }
+  if (result.verdict === "sensitive") {
+    return {
+      inReview: false,
+      sensitive: true,
+      message:
+        result.message ||
+        "İçeriğin yayınlandı ama hassas içerik olarak işaretlendi. Diğer kullanıcılar onu bir uyarı perdesiyle görecek.",
+    };
+  }
   return {
     inReview: result.verdict === "review",
+    sensitive: false,
     message:
       result.message || "İçeriğin incelemeye alındı. Onaylanana kadar yalnızca sen görebilirsin.",
   };
@@ -108,6 +126,9 @@ export const showBlockedAlert = (e: ContentBlockedError) =>
 
 export const showInReviewAlert = (message: string, onOk?: () => void) =>
   Alert.alert("İncelemeye alındı", message, [{ text: "Tamam", onPress: onOk }]);
+
+export const showSensitiveAlert = (message: string, onOk?: () => void) =>
+  Alert.alert("Hassas içerik olarak işaretlendi", message, [{ text: "Tamam", onPress: onOk }]);
 
 /* ---------------- OKUMA TARAFI ---------------- */
 
@@ -120,3 +141,10 @@ export const isPendingModeration = (item: any) => item?.moderation?.status === "
  */
 export const isHiddenByModeration = (item: any, ownerId?: string | null) =>
   isPendingModeration(item) && ownerId !== auth.currentUser?.uid;
+
+/** Sunucunun "hassas" olarak işaretlediği (yayında, perdeli gösterilecek) içerik mi? */
+export const isSensitive = (item: any) => item?.moderation?.status === "sensitive";
+
+/** Perdede gösterilecek kısa sebep ("küfür/argo", "alkol/tütün"…). */
+export const sensitiveReason = (item: any): string =>
+  typeof item?.moderation?.reason === "string" ? item.moderation.reason : "";

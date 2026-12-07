@@ -16,7 +16,12 @@ import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import { auth } from "../firebase/firebaseConfig";
 import { createPost } from "../firebase/posts";
-import { isContentBlocked, showBlockedAlert, showInReviewAlert } from "../firebase/moderation";
+import {
+  isContentBlocked,
+  showBlockedAlert,
+  showInReviewAlert,
+  showSensitiveAlert,
+} from "../firebase/moderation";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -141,6 +146,8 @@ export default function PostModalScreen({ navigation }: any) {
 
       if (result?.inReview) {
         showInReviewAlert(result.message, () => navigation.goBack());
+      } else if (result?.sensitive) {
+        showSensitiveAlert(result.message, () => navigation.goBack());
       } else {
         navigation.goBack();
       }

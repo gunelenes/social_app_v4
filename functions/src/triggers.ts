@@ -14,17 +14,20 @@ import {
 import { GEMINI_API_KEY, GEMINI_MODEL } from "./config.js";
 import { contentHash, moderate, type ModerationOutcome } from "./moderation/moderate.js";
 import { storageRefFromUrl, type StorageRef } from "./moderation/paths.js";
-import { stricter, userMessage, type Verdict } from "./moderation/policy.js";
+import { shortReason, stricter, userMessage, type Verdict } from "./moderation/policy.js";
 
 /*
  * Asıl güvence: her yeni veya düzenlenen içerik sunucuda tekrar denetlenir.
  *
- * Her doküman `moderation: { status, reasons, content_hash, checked_at }` alır.
- *   status: "allowed" | "pending" (gizli, incelemede) | "approved" (admin onayladı)
+ * Her doküman `moderation: { status, reason, reasons, content_hash, checked_at }` alır.
+ *   status: "allowed" | "sensitive" (yayında, akışta perdeli) | "pending" (gizli, incelemede)
+ *           | "approved" (admin onayladı)
+ *   reason: kısa Türkçe sebep ("küfür/argo", "alkol/tütün"…); kartta gösterilir.
  * content_hash değişmediyse tetikleyici hiçbir şey yapmaz. Bu, tetikleyicinin kendi
  * yazdığı güncellemeyle yeniden çalışmasını ve admin onayının ezilmesini önler.
  *
  * review/block durumunda moderation_queue'ya kayıt açılır (yalnızca Admin SDK okur).
+ * sensitive içerik kuyruğa girmez; ilan ve profilde perde olmadığı için orada review gibi ele alınır.
  */
 
 const OPTS = { secrets: [GEMINI_API_KEY] };
@@ -57,6 +60,7 @@ async function run(ex: Extracted): Promise<ModerationOutcome> {
     outcome.verdict = stricter(outcome.verdict, "review");
     outcome.reasons.push("image.error=external-url");
     outcome.message = userMessage(outcome);
+    outcome.reason = shortReason(outcome);
   }
   return outcome;
 }
@@ -64,6 +68,7 @@ async function run(ex: Extracted): Promise<ModerationOutcome> {
 function moderationField(status: string, outcome: ModerationOutcome | null, hash: string) {
   return {
     status,
+    reason: status === "allowed" ? "" : (outcome?.reason ?? ""),
     reasons: outcome?.reasons ?? [],
     content_hash: hash,
     checked_at: FieldValue.serverTimestamp(),
@@ -109,7 +114,7 @@ async function deleteFiles(fileUrls: string[]) {
 
 /**
  * Yalnızca oluşturulan içerik için (paylaşım, Fakültem, yorum):
- * allow → işaretle, review → gizle, block → sil.
+ * allow → işaretle, sensitive → perdeli göster, review → gizle, block → sil.
  */
 async function handleCreated(opts: {
   collection: string;
@@ -131,6 +136,12 @@ async function handleCreated(opts: {
 
   if (verdict === "allow") {
     await opts.ref.update({ moderation: moderationField("allowed", outcome, hash) });
+    return;
+  }
+
+  if (verdict === "sensitive") {
+    // Yayında kalır (is_active değişmez); akış kartında uyarı perdesi çıkar.
+    await opts.ref.update({ moderation: moderationField("sensitive", outcome, hash) });
     return;
   }
 
@@ -256,7 +267,8 @@ export const moderateListing = onDocumentWritten(
       await after.ref.update({ moderation: moderationField("allowed", outcome, hash) });
       return;
     }
-    if (outcome.verdict === "review") {
+    // İlanlarda perde yok: hassas içerik de incelemeye alınır.
+    if (outcome.verdict === "review" || outcome.verdict === "sensitive") {
       await after.ref.update({ moderation: moderationField("pending", outcome, hash) });
       await enqueue({ collection: "listings", ref: after.ref, ownerId, outcome, action: "hidden", ex });
       return;
@@ -336,7 +348,8 @@ export const moderateProfile = onDocumentWritten(
       remaining = stricter(remaining, imageVerdict);
     }
 
-    const status = remaining === "review" ? "pending" : "allowed";
+    // Profilde perde yok: hassas içerik de profili gizler (incelemeye alınır).
+    const status = remaining === "allow" ? "allowed" : "pending";
     updates.moderation = moderationField(status, outcome, contentHash([bio], urls(photo)));
     await after.ref.update(updates);
 

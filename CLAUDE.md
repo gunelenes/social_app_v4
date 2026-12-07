@@ -71,10 +71,17 @@ firebase deploy --only functions
   - **Callable `moderateContent`:** Uygulama içerik yazmadan önce `src/firebase/moderation.ts` → `assertContentAllowed` ile bunu çağırır.
   - **Firestore tetikleyicileri (`triggers.ts`):** `posts`, `faculty_posts`, `posts/*/comments`, `listings` ve `users` koleksiyonlarındaki içeriği tekrar denetler. Asıl güvence budur.
 - **İstemciden yeni bir içerik yazma yolu eklenirse** hem `assertContentAllowed` çağrısını hem de `triggers.ts`'e bir tetikleyiciyi eklemeyi unutma.
-- Kararlar `allow` / `review` / `block` olarak verilir. Eşiklerin hepsi `functions/src/moderation/policy.ts` içindeki `THRESHOLDS`'ta.
-- Kelime listesi `wordlist-tr.ts`'te. Yeni bir kalıp ekledikten sonra `npm test` çalıştır: masum kelimeler listesi yanlış pozitifleri yakalar.
-- Denetlenen dokümana `moderation: { status, reasons, content_hash, checked_at }` alanı yazılır.
-  - `status` değerleri: `allowed`, `pending` (gizli, incelemede) veya `approved` (admin onayladı).
+- Kararlar `allow` / `sensitive` / `review` / `block` olarak verilir (sırası bu, `stricter()` en serti seçer). Eşiklerin hepsi `functions/src/moderation/policy.ts` içindeki `THRESHOLDS`'ta.
+  - `block`: tehdit, nefret söylemi, şiddet, uyuşturucu, silah, cinsel istismar, açık cinsel içerik, kişisel bilgi ifşası; görselde adult/violence `LIKELY` ve üstü.
+  - `sensitive`: her türlü küfür ve argo (kelime listesi dahil), hakaret, alkol/tütün, cinsel ima, gri alan; görselde racy `LIKELY` ve üstü. İçerik yayınlanır, akışta perdeli görünür.
+  - `review`: yalnızca teknik belirsizlik (görsel taranamadı, dış URL, Gemini "severe" ama güveni 0.7'nin altında).
+- Kelime listesi `wordlist-tr.ts`'te: `profanity` isabeti → sensitive, `threat` (tehdit kalıbı) → block. Yeni bir kalıp ekledikten sonra `npm test` çalıştır: masum kelimeler listesi yanlış pozitifleri yakalar.
+- Gemini yanıt şeması (severity/category) değişirse `moderate.ts` → `TEXT_SCHEMA_VERSION` değerini artır, yoksa eski önbellek sonuçları kullanılır.
+- Denetlenen dokümana `moderation: { status, reason, reasons, content_hash, checked_at }` alanı yazılır.
+  - `status` değerleri: `allowed`, `sensitive` (yayında, perdeli), `pending` (gizli, incelemede) veya `approved` (admin onayladı).
+  - `reason`: kısa Türkçe sebep ("küfür/argo", "alkol/tütün"…), perdede gösterilir.
+  - `sensitive` içerik akış kartlarında `SensitiveContentGate` ile, yorumlarda `SensitiveCommentText` ile perdelenir. "Yine de Göster" durumu oturumluktur (`SafetyContext.revealedIds`). Perdedeki "Şikayet Et", `PostOptionsSheet`'i `initialStep="reason"` ile açar. Sahibi perde görmez, `PendingBanner variant="sensitive"` görür.
+  - `listings` ve `users` için perde yok: orada `sensitive` sonuç `pending` olarak yazılır.
   - `pending` olan içerik okuma tarafında `isHiddenByModeration` ile başkalarından gizlenir.
   - `posts` için ayrıca `is_active: false` yapılır.
 - `moderation_queue` (inceleme kuyruğu) ve `moderation_cache` koleksiyonlarına yalnızca Admin SDK erişir.

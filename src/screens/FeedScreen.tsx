@@ -19,8 +19,10 @@ import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestor
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import { useSafety } from "../context/SafetyContext";
-import { isHiddenByModeration } from "../firebase/moderation";
+import { isHiddenByModeration, isSensitive, sensitiveReason } from "../firebase/moderation";
 import { useSectionDomains } from "../context/AccessContext";
+import SensitiveContentGate, { SensitiveCommentText } from "../components/SensitiveContentGate";
+import PendingBanner from "../components/PendingBanner";
 
 export default function FeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -29,11 +31,14 @@ export default function FeedScreen({ navigation }: any) {
   const [optionsPost, setOptionsPost] = useState<any>(null);
   // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
   const [optionsMuted, setOptionsMuted] = useState(false);
+  // "Şikayet Et" (hassas içerik perdesi) menüyü doğrudan sebep adımında açar
+  const [optionsStep, setOptionsStep] = useState<"menu" | "reason">("menu");
   const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
   const { domains: feedDomains, key: feedKey, ready: accessReady } = useSectionDomains("feed");
 
-  const openPostOptions = (post: any) => {
+  const openPostOptions = (post: any, step: "menu" | "reason" = "menu") => {
     setOptionsMuted(mutedIds.has(post.user_id));
+    setOptionsStep(step);
     setOptionsPost(post);
   };
 
@@ -200,6 +205,14 @@ export default function FeedScreen({ navigation }: any) {
 
               {/* Content */}
               <View style={styles.content}>
+                {isMyPost && isSensitive(item) && <PendingBanner variant="sensitive" />}
+                <SensitiveContentGate
+                  active={isSensitive(item) && !isMyPost}
+                  id={item.id}
+                  reason={sensitiveReason(item)}
+                  imageUrl={item.type === "image" ? item.image_url : undefined}
+                  onReport={() => openPostOptions(item, "reason")}
+                >
                 {item.type === "note" && <Text style={styles.text}>{item.text}</Text>}
                 {item.type === "image" && (
                   <>
@@ -250,6 +263,7 @@ export default function FeedScreen({ navigation }: any) {
                     <View style={styles.totalVotesContainer}><Text style={styles.totalVotes}>Toplam {totalVotes} oy</Text></View>
                   </View>
                 )}
+                </SensitiveContentGate>
               </View>
 
               {/* Stats Footer */}
@@ -286,7 +300,7 @@ export default function FeedScreen({ navigation }: any) {
                               onPress={() => handleProfilePress(c.user_id)}
                             >
                               @{c.username}
-                            </Text> {c.text}
+                            </Text> <SensitiveCommentText comment={c} isOwner={isMyComment} />
                           </Text>
                         </View>
                       </View>
@@ -312,6 +326,7 @@ export default function FeedScreen({ navigation }: any) {
         post={optionsPost}
         postCollection="posts"
         isMuted={optionsMuted}
+        initialStep={optionsStep}
         onClose={() => setOptionsPost(null)}
       />
     </SafeAreaView>
