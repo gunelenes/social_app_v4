@@ -93,6 +93,11 @@ service cloud.firestore {
       match /hidden_posts/{postId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
+
+      // 🔔 Push token'ları (private/push → expoPushTokens). Başkası okuyamaz.
+      match /private/{docId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
     }
 
     /* =========================
@@ -198,12 +203,26 @@ service cloud.firestore {
       allow read: if request.auth != null
         && request.auth.uid == uid;
 
-      allow write: if request.auth != null
+      // Sahibi her alanı yazabilir. Karşı taraf (mesaj gönderen) inbox özetini
+      // yazabilir ama unreadCount'a dokunamaz: sayacı Cloud Function
+      // (onDirectMessageCreated, Admin SDK) artırır, sahibi sıfırlar.
+      allow create: if request.auth != null
         && (
           request.auth.uid == uid
-          || request.auth.uid in
-            get(/databases/$(database)/documents/chats/$(chatId)).data.users
+          || (request.auth.uid in
+                get(/databases/$(database)/documents/chats/$(chatId)).data.users
+              && !('unreadCount' in request.resource.data))
         );
+
+      allow update: if request.auth != null
+        && (
+          request.auth.uid == uid
+          || (request.auth.uid in
+                get(/databases/$(database)/documents/chats/$(chatId)).data.users
+              && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['unreadCount']))
+        );
+
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
 
     /* =========================

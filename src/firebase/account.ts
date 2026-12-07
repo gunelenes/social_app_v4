@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore";
 import { deleteObject, ref } from "firebase/storage";
 import { auth, db, storage } from "./firebaseConfig";
+import { unregisterPush } from "../notifications/push";
 
 /*
  * Hesap işlemleri: çıkış, şifre sıfırlama, hesabı silme.
@@ -46,7 +47,11 @@ const notAuthenticated = () =>
   Object.assign(new Error("Not authenticated"), { code: "not-authenticated" });
 
 /** Oturumu kapatır; App.tsx'teki onAuthStateChanged kullanıcıyı Login ekranına yönlendirir. */
-export const logout = () => signOut(auth);
+export const logout = async () => {
+  // Push token'ı oturum açıkken sil, yoksa çıkış yapılan cihaza bildirim gitmeye devam eder
+  await unregisterPush(auth.currentUser?.uid);
+  await signOut(auth);
+};
 
 /** Giriş yapan kullanıcının e-postasına şifre sıfırlama bağlantısı gönderir. */
 export const sendMyPasswordReset = async () => {
@@ -114,6 +119,8 @@ export const deleteMyAccount = async (password: string): Promise<string[]> => {
     deleteQueryDocs(query(collection(db, "blocks"), where("blocker_id", "==", uid))), failures);
   await attempt("Mesaj kutusu", () =>
     deleteQueryDocs(query(collection(db, "userChats", uid, "chats"))), failures);
+  await attempt("Bildirim kaydı", () =>
+    deleteDoc(doc(db, "users", uid, "private", "push")), failures);
   await attempt("Profil fotoğrafı", () =>
     deleteObject(ref(storage, `images/${uid}/avatar.jpg`)), failures);
   await attempt("Profil", () => deleteDoc(doc(db, "users", uid)), failures);

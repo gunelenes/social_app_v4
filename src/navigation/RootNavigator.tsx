@@ -21,9 +21,14 @@ import FeedbackScreen from "../screens/FeedbackScreen";
 import AccountRequestsScreen from "../screens/AccountRequestsScreen";
 import { SafetyProvider } from "../context/SafetyContext";
 import { AccessProvider } from "../context/AccessContext";
+import { auth } from "../firebase/firebaseConfig";
+import { usePushRegistration } from "../notifications/push";
 const Stack = createNativeStackNavigator();
 
 export default function RootNavigator() {
+  // Giriş sonrası push token'ı users/{uid}/private/push altına kaydedilir
+  usePushRegistration(auth.currentUser?.uid);
+
   return (
     <AccessProvider>
     <SafetyProvider>

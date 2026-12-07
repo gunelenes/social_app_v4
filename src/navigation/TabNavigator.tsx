@@ -1,7 +1,10 @@
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { useEffect } from "react";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import * as Notifications from "expo-notifications";
+import { formatBadge, useUnreadTotal } from "../hooks/useUnreadTotal";
 
 import FeedScreen from "../screens/FeedScreen";
 import MessagesScreen from "../screens/MessagesScreen";
@@ -11,6 +14,13 @@ import ListingsFeedScreen from "../screens/ListingsFeedScreen";
 const Tab = createBottomTabNavigator();
 
 export default function TabNavigator() {
+  const unread = useUnreadTotal();
+
+  // Uygulama ikonundaki rozet de aynı sayıyı göstersin
+  useEffect(() => {
+    Notifications.setBadgeCountAsync(unread).catch(() => {});
+  }, [unread]);
+
   return (
     <Tab.Navigator
       screenOptions={{ headerShown: false }}
@@ -62,6 +72,11 @@ export default function TabNavigator() {
               size={28}
               color={state.index === 2 ? "#667eea" : "#999"}
             />
+            {unread > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{formatBadge(unread)}</Text>
+              </View>
+            )}
           </TouchableOpacity>
 
           {/* 👤 PROFILE */}
@@ -96,6 +111,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderTopWidth: 1,
     borderTopColor: "#eee",
+  },
+  badge: {
+    position: "absolute",
+    top: -6,
+    right: -10,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: "#ef4444",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
+  badgeText: {
+    color: "#fff",
+    fontSize: 10,
+    fontWeight: "700",
   },
   addButtonWrapper: {
     marginTop: -30,

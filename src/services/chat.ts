@@ -1,5 +1,6 @@
 import {
   doc,
+  onSnapshot,
   serverTimestamp,
   setDoc,
   writeBatch,
@@ -31,14 +32,14 @@ export async function ensureDirectChat(params: {
 
   const chatId = makeDirectChatId(currentUid, otherUid);
 
-  // Chat dokümanı (varsa merge)
+  // Chat dokümanı (varsa merge). lastMessage burada yazılmaz: mevcut sohbet
+  // yeniden açıldığında son mesaj özetini siliyordu.
   await setDoc(
     doc(db, "chats", chatId),
     {
       users: [currentUid, otherUid],
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-      lastMessage: null,
       typing: {},
     },
     { merge: true }
@@ -84,5 +85,36 @@ export async function setTyping(params: {
       updatedAt: serverTimestamp(),
     },
     { merge: true }
+  );
+}
+
+/* =========================
+   👁️ OKUNDU (unreadCount sıfırla)
+   - Sayaç Cloud Function (onDirectMessageCreated) tarafından artırılır
+========================= */
+export async function markChatRead(uid: string, chatId: string) {
+  if (!uid || !chatId) return;
+  await setDoc(
+    doc(db, "userChats", uid, "chats", chatId),
+    { unreadCount: 0 },
+    { merge: true }
+  );
+}
+
+/**
+ * Sohbet ekranı açıkken kendi inbox kaydını dinler; sayaç artarsa hemen sıfırlar.
+ * (Sayaç sunucuda mesajdan biraz sonra arttığı için tek seferlik sıfırlama yetmez.)
+ */
+export function watchAndClearUnread(uid: string, chatId: string) {
+  return onSnapshot(
+    doc(db, "userChats", uid, "chats", chatId),
+    (snap) => {
+      if ((snap.data()?.unreadCount ?? 0) > 0) {
+        markChatRead(uid, chatId).catch((e) =>
+          console.warn("[chat] okundu yazılamadı:", e?.code ?? e)
+        );
+      }
+    },
+    (e) => console.warn("[chat] inbox dinlenemedi:", e?.code ?? e)
   );
 }

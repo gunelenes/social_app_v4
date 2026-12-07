@@ -13,3 +13,4 @@ export {
   moderateListing,
   moderateProfile,
 } from "./triggers.js";
+export { onDirectMessageCreated } from "./notifications.js";

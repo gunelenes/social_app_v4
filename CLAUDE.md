@@ -24,7 +24,10 @@ npx tsc --noEmit                  # tip kontrolü (test yok)
 
 ## Firestore
 
-**Güvenlik kuralları `firestore.rules` dosyasında**, ama yayındaki sürüm Firebase Console'dadır (Firestore → Rules). Dosya otomatik deploy edilmez: kuralı değiştirirsen hem dosyayı güncelle hem Console'da yayınla (ya da kullanıcıdan onay alıp Admin SDK `releaseFirestoreRulesetFromSource` ile yayınla). İstemciden yeni bir koleksiyona yazan bir özellik eklenirse gereken kuralı bu dosyaya ekle.
+**Güvenlik kuralları `firestore.rules` dosyasında**, ama yayındaki sürüm Firebase Console'dadır (Firestore → Rules). Dosya otomatik deploy edilmez: kuralı değiştirirsen hem dosyayı güncelle hem yayınla. İstemciden yeni bir koleksiyona yazan bir özellik eklenirse gereken kuralı bu dosyaya ekle.
+
+- Yayınlama, kullanıcı onayıyla, Firebase CLI üzerinden yapılır: kökte `firebase deploy --only firestore:rules` (`firebase.json` → `firestore.rules`). CLI kurulu ve `firebase login` yapılmış olmalı.
+- Yayınlamadan önce Console'daki güncel kuralları dosyayla karşılaştır. Console'da elle yapılmış bir değişiklik varsa dosyaya işle; yoksa deploy onu ezer.
 
 Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 

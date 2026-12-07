@@ -19,6 +19,7 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafety } from "../context/SafetyContext";
+import { formatBadge } from "../hooks/useUnreadTotal";
 
 type InboxItem = {
   id: string;
@@ -28,6 +29,7 @@ type InboxItem = {
   otherPhotoURL?: string | null;
   lastMessageText?: string;
   updatedAt?: any;
+  unreadCount?: number;
 };
 
 export default function MessagesScreen({ navigation }: any) {
@@ -220,9 +222,22 @@ export default function MessagesScreen({ navigation }: any) {
                   </View>
 
                   <View style={styles.messageRow}>
-                    <Text style={styles.lastMessage} numberOfLines={1}>
+                    <Text
+                      style={[
+                        styles.lastMessage,
+                        (item.unreadCount ?? 0) > 0 && styles.lastMessageUnread,
+                      ]}
+                      numberOfLines={1}
+                    >
                       {item.lastMessageText ?? "Henüz mesaj yok"}
                     </Text>
+                    {(item.unreadCount ?? 0) > 0 && (
+                      <View style={styles.unreadBadge}>
+                        <Text style={styles.unreadBadgeText}>
+                          {formatBadge(item.unreadCount!)}
+                        </Text>
+                      </View>
+                    )}
                   </View>
                 </View>
 
@@ -337,6 +352,28 @@ const styles = StyleSheet.create({
   messageRow: {
     flexDirection: "row",
     alignItems: "center",
+  },
+
+  lastMessageUnread: {
+    color: "#1e293b",
+    fontWeight: "700",
+  },
+
+  unreadBadge: {
+    minWidth: 22,
+    height: 22,
+    paddingHorizontal: 6,
+    marginLeft: 8,
+    borderRadius: 11,
+    backgroundColor: "#667eea",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  unreadBadgeText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "700",
   },
 
   lastMessage: {

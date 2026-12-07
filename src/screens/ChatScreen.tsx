@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  AppState,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -15,7 +16,9 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { auth, db } from "../firebase/firebaseConfig";
-import { ensureDirectChat, setTyping } from "../services/chat";
+import { ensureDirectChat, setTyping, watchAndClearUnread } from "../services/chat";
+import { setActiveChatId } from "../notifications/push";
+import { useIsFocused } from "@react-navigation/native";
 import {
   ChatMessage,
   sendTextMessage,
@@ -127,6 +130,25 @@ export default function ChatScreen({ route, navigation }: any) {
     const unsub = subscribeMessages(chatId, setMessages);
     return unsub;
   }, [chatId]);
+
+  // Ekran açıkken: okunmamış sayacı sıfırla ve bu sohbetin bildirim banner'ını gizle
+  // (Uygulama arka plandayken gelen mesajlar okunmuş sayılmaz)
+  const isFocused = useIsFocused();
+  const [appActive, setAppActive] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => setAppActive(s === "active"));
+    return () => sub.remove();
+  }, []);
+  const uid = currentUser?.uid;
+  useEffect(() => {
+    if (!isFocused || !appActive || !chatId || !uid) return;
+    setActiveChatId(chatId);
+    const unsub = watchAndClearUnread(uid, chatId);
+    return () => {
+      unsub();
+      setActiveChatId(null);
+    };
+  }, [isFocused, appActive, chatId, uid]);
 
   const onChangeText = (val: string) => {
     setText(val);

@@ -9,12 +9,18 @@ import RegisterScreen from "./src/screens/RegisterScreen";
 import PublicRequestScreen from "./src/screens/PublicRequestScreen";
 import RootNavigator from "./src/navigation/RootNavigator";
 import { createUserIfNotExists } from "./src/firebase/user";
+import { navigationRef } from "./src/navigation/navigationRef";
+import { useNotificationNavigation } from "./src/notifications/push";
 
 const Stack = createNativeStackNavigator();
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [navReady, setNavReady] = useState(false);
+
+  // Bildirime dokunulunca ilgili sohbeti aç (giriş yapılmış ve navigasyon hazırken)
+  useNotificationNavigation(!!user && navReady);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -33,7 +39,7 @@ export default function App() {
   if (loading) return null;
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef} onReady={() => setNavReady(true)}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {user ? (
           // 🔓 Giriş yapılmış → TAB + MODAL
