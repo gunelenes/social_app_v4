@@ -24,7 +24,7 @@ npx tsc --noEmit                  # tip kontrolü (test yok)
 
 ## Firestore
 
-**Güvenlik kuralları repoda değil, Firebase Console'da** (Firestore → Rules). İstemciden yeni bir koleksiyona yazan bir özellik eklenirse kullanıcıya eklemesi gereken kuralı ayrıca ver.
+**Güvenlik kuralları `firestore.rules` dosyasında**, ama yayındaki sürüm Firebase Console'dadır (Firestore → Rules). Dosya otomatik deploy edilmez: kuralı değiştirirsen hem dosyayı güncelle hem Console'da yayınla (ya da kullanıcıdan onay alıp Admin SDK `releaseFirestoreRulesetFromSource` ile yayınla). İstemciden yeni bir koleksiyona yazan bir özellik eklenirse gereken kuralı bu dosyaya ekle.
 
 Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 
