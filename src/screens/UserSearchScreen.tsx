@@ -11,12 +11,15 @@ import {
 import {
   collection,
   getDocs,
+  query,
+  where,
 } from "firebase/firestore";
 import { db, auth } from "../firebase/firebaseConfig";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafety } from "../context/SafetyContext";
+import { useSectionDomains } from "../context/AccessContext";
 
 export default function UserSearchScreen({ navigation }: any) {
   const [search, setSearch] = useState("");
@@ -24,6 +27,7 @@ export default function UserSearchScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const currentUserId = auth.currentUser?.uid;
   const { isBlockedEitherWay } = useSafety();
+  const { domains: peopleDomains, key: peopleKey, ready: accessReady } = useSectionDomains("people");
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -40,11 +44,19 @@ export default function UserSearchScreen({ navigation }: any) {
     });
   }, []);
 
+  // Yalnızca görünür uzantılardaki kullanıcılar (kendi uzantım + paylaşım grupları).
   useEffect(() => {
+    if (!accessReady) return;
     const fetchUsers = async () => {
       try {
         setLoading(true);
-        const snap = await getDocs(collection(db, "users"));
+        if (peopleDomains.length === 0) {
+          setUsers([]);
+          return;
+        }
+        const snap = await getDocs(
+          query(collection(db, "users"), where("email_domain", "in", peopleDomains))
+        );
         const list = snap.docs
           .map((doc) => ({
             id: doc.id,
@@ -61,7 +73,7 @@ export default function UserSearchScreen({ navigation }: any) {
     };
 
     fetchUsers();
-  }, [currentUserId]);
+  }, [currentUserId, accessReady, peopleKey]);
 
   // Engellenen / beni engelleyen kullanıcılar aramada görünmez
   const filteredUsers = users.filter(

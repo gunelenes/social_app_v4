@@ -7,9 +7,18 @@ const LINKS = [
   { href: "/", label: "Genel bakış" },
   { href: "/users", label: "Kullanıcılar" },
   { href: "/feedback", label: "Öneri ve şikayetler" },
+  { href: "/requests", label: "Talepler" },
+  { href: "/access", label: "Mail uzantıları" },
 ];
 
-export default function Nav({ email, openFeedback }: { email: string | null; openFeedback: number }) {
+export default function Nav({
+  email,
+  badges,
+}: {
+  email: string | null;
+  /** Bağlantı → açık kayıt sayısı */
+  badges: Record<string, number>;
+}) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -37,9 +46,9 @@ export default function Nav({ email, openFeedback }: { email: string | null; ope
               }`}
             >
               {l.label}
-              {l.href === "/feedback" && openFeedback > 0 && (
+              {(badges[l.href] ?? 0) > 0 && (
                 <span className="ml-2 rounded-full bg-indigo-600 px-2 py-0.5 text-xs font-semibold text-white">
-                  {openFeedback}
+                  {badges[l.href]}
                 </span>
               )}
             </Link>

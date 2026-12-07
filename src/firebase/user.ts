@@ -7,6 +7,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebaseConfig";
 import { User } from "firebase/auth";
+import { emailDomain } from "./access";
 
 export const createUserIfNotExists = async (
   user: User,
@@ -14,16 +15,23 @@ export const createUserIfNotExists = async (
 ) => {
   const userRef = doc(db, "users", user.uid);
   const userSnap = await getDoc(userRef);
+  const email_domain = emailDomain(user.email);
 
   if (!userSnap.exists()) {
     await setDoc(userRef, {
       uid: user.uid,
       email: user.email,
+      email_domain,
       emailVerified: user.emailVerified,
       createdAt: serverTimestamp(),
       username: user.email?.split("@")[0],
       faculty, // 👈 BURASI
     });
+  } else if (userSnap.data()?.email_domain !== email_domain) {
+    // Eski hesaplar: uzantı alanı yoksa (veya e-posta değiştiyse) girişte tamamlanır.
+    await updateDoc(userRef, { email_domain }).catch((e) =>
+      console.warn("[user] email_domain güncellenemedi:", e?.code, e?.message)
+    );
   }
 };
 

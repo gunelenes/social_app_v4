@@ -10,8 +10,9 @@ import {
   ScrollView,
   Modal,
 } from "react-native";
-import { useState } from "react";
-import { register } from "../firebase/auth";
+import { useEffect, useState } from "react";
+import { DomainNotAllowedError, register } from "../firebase/auth";
+import { AccessConfig, emailDomain, fetchAccessConfig, isEmailAllowed } from "../firebase/access";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -38,8 +39,32 @@ export default function RegisterScreen({ navigation }: Props) {
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [confirmPasswordFocused, setConfirmPasswordFocused] = useState(false);
 
-  const validateEmail = (email: string) =>
-    email.toLowerCase().endsWith("@ogr.deu.edu.tr");
+  // Kayıt olabilecek uzantılar admin panelinden yönetilir.
+  const [access, setAccess] = useState<AccessConfig | null>(null);
+  useEffect(() => {
+    fetchAccessConfig()
+      .then(setAccess)
+      .catch((e) => console.warn("[register] uzantı listesi alınamadı:", e?.code, e?.message));
+  }, []);
+
+  // Liste yüklenmeden ya da "@" yazılmadan kırmızı uyarı gösterme.
+  const validateEmail = (value: string) =>
+    !access || !emailDomain(value) || isEmailAllowed(access, value.trim());
+
+  const showNotAllowed = (domain: string) => {
+    Alert.alert(
+      "Bu e-posta adresine izin verilmiyor",
+      `"@${domain}" uzantılı adresler şu an sisteme kayıt olamıyor. Kayıt için üniversitenin öğrenci e-posta adresini kullanmalısın.\n\nÜniversiten listede yoksa eklenmesi için talep oluşturabilirsin.`,
+      [
+        { text: "Tamam", style: "cancel" },
+        {
+          text: "Talep oluştur",
+          onPress: () =>
+            navigation.navigate("PublicRequest", { email: email.trim(), type: "new_university" }),
+        },
+      ]
+    );
+  };
 
   const handleRegister = async () => {
     if (!email || !password || !confirmPassword || !faculty) {
@@ -47,8 +72,13 @@ export default function RegisterScreen({ navigation }: Props) {
       return;
     }
 
-    if (!validateEmail(email)) {
-      Alert.alert("Uyarı", "@ogr.deu.edu.tr uzantılı mail kullanın");
+    if (!emailDomain(email)) {
+      Alert.alert("Uyarı", "Geçerli bir e-posta adresi gir");
+      return;
+    }
+
+    if (access && !isEmailAllowed(access, email.trim())) {
+      showNotAllowed(emailDomain(email));
       return;
     }
 
@@ -76,6 +106,10 @@ export default function RegisterScreen({ navigation }: Props) {
         [{ text: "Tamam", onPress: () => navigation.navigate("Login") }]
       );
     } catch (err: any) {
+      if (err instanceof DomainNotAllowedError) {
+        showNotAllowed(err.domain);
+        return;
+      }
       Alert.alert("Hata", err.message || "Kayıt başarısız");
     } finally {
       setIsLoading(false);
@@ -107,7 +141,7 @@ export default function RegisterScreen({ navigation }: Props) {
               <Ionicons name="person-add" size={40} color="#fff" />
             </LinearGradient>
             <Text style={styles.title}>Hesap Oluştur 🎉</Text>
-            <Text style={styles.subtitle}>DEÜ mail adresinle kayıt ol</Text>
+            <Text style={styles.subtitle}>Üniversite e-posta adresinle kayıt ol</Text>
           </View>
 
           {/* FORM */}
@@ -125,7 +159,7 @@ export default function RegisterScreen({ navigation }: Props) {
                 <Ionicons name="mail-outline" size={20} color="#94a3b8" />
                 <TextInput
                   style={styles.input}
-                  placeholder="ornek@ogr.deu.edu.tr"
+                  placeholder="ornek@ogr.universite.edu.tr"
                   value={email}
                   autoCapitalize="none"
                   onChangeText={setEmail}

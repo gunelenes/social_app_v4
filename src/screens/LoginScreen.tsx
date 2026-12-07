@@ -88,7 +88,7 @@ export default function LoginScreen({ navigation }: Props) {
                   style={styles.inputIcon}
                 />
                 <TextInput
-                  placeholder="@ogr.deu.edu.tr"
+                  placeholder="ornek@ogr.universite.edu.tr"
                   autoCapitalize="none"
                   keyboardType="email-address"
                   value={email}
@@ -191,6 +191,24 @@ export default function LoginScreen({ navigation }: Props) {
             </View>
           </TouchableOpacity>
 
+          {/* Talep */}
+          <TouchableOpacity
+            style={styles.requestCard}
+            onPress={() => navigation.navigate("PublicRequest")}
+            activeOpacity={0.7}
+          >
+            <View style={styles.requestIcon}>
+              <Ionicons name="school-outline" size={20} color="#667eea" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.requestTitle}>Üniversiten listede yok mu?</Text>
+              <Text style={styles.requestText}>
+                Uygulamayı kendi üniversitende görmek ya da başka bir şey için talep oluştur
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color="#cbd5e1" />
+          </TouchableOpacity>
+
           {/* Info Card */}
           <View style={styles.infoCard}>
             <Ionicons name="shield-checkmark" size={20} color="#10b981" />
@@ -205,6 +223,27 @@ export default function LoginScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
+  requestCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 16,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e0e7ff",
+  },
+  requestIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: "#f0f4ff",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  requestTitle: { fontSize: 14, fontWeight: "700", color: "#1e293b" },
+  requestText: { fontSize: 12, color: "#64748b", marginTop: 2 },
   container: {
     flex: 1,
     backgroundColor: "#f5f7fa",

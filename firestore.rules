@@ -1,0 +1,295 @@
+rules_version = '2';
+service cloud.firestore {
+
+  match /databases/{database}/documents {
+
+    /* =========================
+       🤖 OTOMATİK MODERASYON KUYRUĞU VE ÖNBELLEK
+       (Sadece Sunucu / Cloud Functions erişebilir)
+    ========================= */
+    match /moderation_queue/{id} {
+      allow read, write: if false;
+    }
+
+    match /moderation_cache/{id} {
+      allow read, write: if false;
+    }
+
+    /* =========================
+       🔐 ERİŞİM AYARI (admin panelinden yönetilir)
+       Kayıt ekranı oturum açmadan izinli uzantıları okur.
+    ========================= */
+    match /app_config/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    /* =========================
+       📨 GİRİŞ EKRANI TALEPLERİ (oturum gerekmez)
+    ========================= */
+    match /public_requests/{id} {
+      allow create: if request.resource.data.keys().hasOnly(["type", "contact_email", "email_domain", "university", "message", "status", "app_version", "platform", "created_at"])
+        && request.resource.data.status == "open"
+        && request.resource.data.type in ["new_university", "partnership", "other"]
+        && request.resource.data.contact_email is string
+        && request.resource.data.contact_email.size() <= 200
+        && (request.resource.data.university == null || (request.resource.data.university is string && request.resource.data.university.size() <= 120))
+        && (request.resource.data.message == null || (request.resource.data.message is string && request.resource.data.message.size() <= 1000))
+        && request.resource.data.created_at == request.time;
+      allow read, update, delete: if false;
+    }
+
+    /* =========================
+       💡 FEEDBACK & ACCOUNT REQUESTS
+    ========================= */
+    match /feedback/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.status == "open"
+        && request.resource.data.type in ["suggestion", "complaint"]
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 1000;
+      allow read, update, delete: if false;
+    }
+
+    match /account_requests/{id} {
+      allow create: if request.auth != null
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.status == "pending"
+        && request.resource.data.type in ["email_change", "password_reset", "other"];
+      allow read: if request.auth != null && resource.data.user_id == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    /* =========================
+       👤 USERS
+    ========================= */
+    match /users/{userId} {
+      // 👀 Kullanıcı arama & profil görüntüleme
+      allow read: if request.auth != null;
+
+      // ✍️ Profil oluşturma (moderation alanı yazılamaz)
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && !('moderation' in request.resource.data);
+
+      // ✏️ Profil düzenleme (username, faculty, moderation ve is_active değiştirilemez)
+      allow update: if request.auth != null
+        && request.auth.uid == userId
+        && !('username' in request.resource.data)
+        && !('faculty' in request.resource.data)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active']);
+
+      // 🗑️ Hesap silme (sadece kendisi)
+      allow delete: if request.auth != null
+        && request.auth.uid == userId;
+
+      // 🔇 Sessize alınan kullanıcılar
+      match /muted_users/{targetId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // 🙈 Şikayet edilip gizlenen gönderiler
+      match /hidden_posts/{postId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    /* =========================
+       📝 POSTS
+    ========================= */
+    match /posts/{postId} {
+      allow read: if request.auth != null;
+
+      allow create: if request.auth != null
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.is_active == true
+        && !('moderation' in request.resource.data);
+
+      allow update: if request.auth != null
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active'])
+        && (
+          resource.data.user_id == request.auth.uid
+          ||
+          (
+            resource.data.type == "poll"
+            && request.resource.data.diff(resource.data)
+              .changedKeys()
+              .hasOnly(["poll_options", "voted_user_ids"])
+          )
+        );
+
+      allow delete: if request.auth != null
+        && resource.data.user_id == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+          && request.resource.data.user_id == request.auth.uid
+          && !('moderation' in request.resource.data);
+        allow update: if request.auth != null
+          && resource.data.user_id == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active']);
+        allow delete: if request.auth != null
+          && resource.data.user_id == request.auth.uid;
+      }
+    }
+
+    /* =========================
+       💬 CHATS (STABİL DM MİMARİSİ)
+    ========================= */
+    match /chats/{chatId} {
+      allow create: if request.auth != null
+        && request.resource.data.users is list
+        && request.resource.data.users.size() == 2
+        && request.auth.uid in request.resource.data.users;
+
+      allow read, update: if request.auth != null
+        && request.auth.uid in resource.data.users;
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if request.auth != null
+          && request.auth.uid in
+            get(/databases/$(database)/documents/chats/$(chatId)).data.users;
+
+        allow create: if request.auth != null
+          && request.auth.uid in
+            get(/databases/$(database)/documents/chats/$(chatId)).data.users
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && !exists(/databases/$(database)/documents/blocks/$(get(/databases/$(database)/documents/chats/$(chatId)).data.users[0] + '_' + get(/databases/$(database)/documents/chats/$(chatId)).data.users[1]))
+          && !exists(/databases/$(database)/documents/blocks/$(get(/databases/$(database)/documents/chats/$(chatId)).data.users[1] + '_' + get(/databases/$(database)/documents/chats/$(chatId)).data.users[0]));
+
+        allow update: if false;
+
+        allow delete: if request.auth != null
+          && request.auth.uid in
+            get(/databases/$(database)/documents/chats/$(chatId)).data.users;
+      }
+    }
+
+    /* =========================
+       🏷️ LISTINGS (İLANLAR)
+    ========================= */
+    match /listings/{listingId} {
+      allow read: if true;
+
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.images is list
+        && request.resource.data.images.size() > 0
+        && request.resource.data.shortText is string
+        && !('moderation' in request.resource.data);
+
+      allow update: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active']);
+
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid;
+    }
+
+    /* =========================
+       📥 USER CHATS (DM INBOX)
+    ========================= */
+    match /userChats/{uid}/chats/{chatId} {
+      allow read: if request.auth != null
+        && request.auth.uid == uid;
+
+      allow write: if request.auth != null
+        && (
+          request.auth.uid == uid
+          || request.auth.uid in
+            get(/databases/$(database)/documents/chats/$(chatId)).data.users
+        );
+    }
+
+    /* =========================
+       🎓 FACULTY POSTS
+    ========================= */
+    match /faculty_posts/{postId} {
+      allow read: if request.auth != null;
+
+      allow create: if request.auth != null
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.faculty
+          == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.faculty
+        && request.resource.data.username is string
+        && request.resource.data.text is string
+        && request.resource.data.type in ["note", "image", "file", "poll"]
+        && request.resource.data.comment_count == 0
+        && !('moderation' in request.resource.data);
+
+      allow update: if request.auth != null
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active'])
+        && (
+          resource.data.user_id == request.auth.uid
+          ||
+          (
+            resource.data.type == "poll"
+            && request.resource.data.diff(resource.data)
+              .changedKeys()
+              .hasOnly(["poll_options"])
+          )
+          ||
+          (
+            request.resource.data.diff(resource.data)
+              .changedKeys()
+              .hasOnly(["comment_count"])
+            && request.resource.data.comment_count >= 0
+          )
+        );
+
+      allow delete: if request.auth != null
+        && resource.data.user_id == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+          && request.resource.data.user_id == request.auth.uid
+          && !('moderation' in request.resource.data);
+        allow update: if request.auth != null
+          && resource.data.user_id == request.auth.uid
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active']);
+        allow delete: if request.auth != null
+          && resource.data.user_id == request.auth.uid;
+      }
+
+      match /votes/{voteUserId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+          && request.auth.uid == voteUserId
+          && request.resource.data.option_index is int
+          && request.resource.data.option_index >= 0;
+        allow update, delete: if false;
+      }
+    }
+
+    /* =========================
+       🚨 REPORTS & 🚫 BLOCKS
+    ========================= */
+    match /reports/{reportId} {
+      allow create: if request.auth != null
+        && request.resource.data.reporter_id == request.auth.uid
+        && reportId == request.resource.data.post_collection + '_' + request.resource.data.post_id + '_' + request.auth.uid
+        && request.resource.data.post_owner_id != request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.reason in ['spam','harassment','hate','sexual','violence','misinformation','other']
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 500));
+      allow read, update, delete: if false;
+    }
+
+    match /blocks/{id} {
+      allow read: if request.auth != null &&
+        (resource.data.blocker_id == request.auth.uid || resource.data.blocked_id == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.blocker_id == request.auth.uid
+        && request.resource.data.blocked_id != request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.blocked_id;
+      allow delete: if request.auth != null && resource.data.blocker_id == request.auth.uid;
+      allow update: if false;
+    }
+  }
+}

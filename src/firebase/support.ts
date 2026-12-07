@@ -107,6 +107,72 @@ export const sendFeedback = async ({
   });
 };
 
+/* ========== GİRİŞ EKRANI TALEPLERİ (oturum gerekmez) ========== */
+
+export type PublicRequestType = "new_university" | "partnership" | "other";
+
+export const PUBLIC_REQUEST_TYPES: {
+  key: PublicRequestType;
+  label: string;
+  description: string;
+  icon: string;
+}[] = [
+  {
+    key: "new_university",
+    label: "Üniversitemde görmek istiyorum",
+    description: "Üniversitenin e-posta uzantısının eklenmesini iste",
+    icon: "school-outline",
+  },
+  {
+    key: "partnership",
+    label: "İş birliği / topluluk",
+    description: "Kulüp, topluluk ya da kurum olarak iletişime geç",
+    icon: "people-outline",
+  },
+  { key: "other", label: "Diğer", description: "Başka bir konu", icon: "help-circle-outline" },
+];
+
+export const PUBLIC_MESSAGE_MAX = 1000;
+export const UNIVERSITY_MAX = 120;
+
+/**
+ * Giriş yapmamış biri tarafından oluşturulur (public_requests koleksiyonu).
+ * Kural yalnızca oluşturmaya izin verir; okuma ve güncelleme admin panelinde.
+ */
+export const createPublicRequest = async ({
+  type,
+  contactEmail,
+  university,
+  message,
+}: {
+  type: PublicRequestType;
+  contactEmail: string;
+  university?: string;
+  message?: string;
+}) => {
+  const email = contactEmail.trim().toLowerCase();
+  const uni = (university ?? "").trim();
+  const text = (message ?? "").trim();
+
+  if (!EMAIL_RE.test(email)) throw invalidArgument("İletişim için geçerli bir e-posta adresi yaz.");
+  if (type === "new_university" && !uni) throw invalidArgument("Üniversitenin adını yaz.");
+  if (type !== "new_university" && !text) throw invalidArgument("Talebini kısaca açıkla.");
+  if (uni.length > UNIVERSITY_MAX) throw invalidArgument(`Üniversite adı en fazla ${UNIVERSITY_MAX} karakter olabilir.`);
+  if (text.length > PUBLIC_MESSAGE_MAX) throw invalidArgument(`Mesaj en fazla ${PUBLIC_MESSAGE_MAX} karakter olabilir.`);
+
+  await addDoc(collection(db, "public_requests"), {
+    type,
+    contact_email: email,
+    email_domain: email.slice(email.lastIndexOf("@") + 1),
+    university: uni || null,
+    message: text || null,
+    status: "open",
+    app_version: APP_VERSION,
+    platform: Platform.OS,
+    created_at: serverTimestamp(),
+  });
+};
+
 /* ========== HESAP TALEPLERİ ========== */
 
 export type AccountRequestType = "email_change" | "password_reset" | "other";

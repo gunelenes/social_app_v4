@@ -25,6 +25,7 @@ import PostOptionsSheet from "../components/PostOptionsSheet";
 import { useSafety } from "../context/SafetyContext";
 import { isHiddenByModeration, isPendingModeration } from "../firebase/moderation";
 import PendingBanner from "../components/PendingBanner";
+import { useSectionDomains } from "../context/AccessContext";
 
 export default function FacultyFeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -36,6 +37,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
   // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
   const [optionsMuted, setOptionsMuted] = useState(false);
   const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
+  const { domains: facultyDomains, key: facultyKey, ready: accessReady } = useSectionDomains("faculty");
 
   const openPostOptions = (post: any) => {
     setOptionsMuted(mutedIds.has(post.user_id));
@@ -82,29 +84,25 @@ export default function FacultyFeedScreen({ navigation }: any) {
   };
 
   useEffect(() => {
-    const loadUser = async () => {
-      const user = auth.currentUser;
-      if (!user) return;
-
-      const snap = await getDoc(doc(db, "users", user.uid));
-      if (snap.exists()) {
-        const data: any = snap.data();
-        setFaculty(data.faculty || "");
-        setUsername(data.username || "");
-
-        const unsub = subscribeFacultyFeedPosts(data.faculty, (data) => {
-          setPosts(data);
-          setLoading(false);
-        });
-
-        return unsub;
-      }
-    };
-
-    let unsub: any;
-    loadUser().then((u) => (unsub = u));
-    return () => unsub && unsub();
+    const user = auth.currentUser;
+    if (!user) return;
+    getDoc(doc(db, "users", user.uid)).then((snap) => {
+      if (!snap.exists()) return;
+      const data: any = snap.data();
+      setFaculty(data.faculty || "");
+      setUsername(data.username || "");
+    });
   }, []);
+
+  // Fakülte + görünür uzantılar belli olunca dinle; paylaşım grupları değişince yeniden.
+  useEffect(() => {
+    if (!faculty || !accessReady) return;
+    const unsub = subscribeFacultyFeedPosts(faculty, facultyDomains, (data) => {
+      setPosts(data);
+      setLoading(false);
+    });
+    return unsub;
+  }, [faculty, accessReady, facultyKey]);
 
   // Comments subscription
   useEffect(() => {

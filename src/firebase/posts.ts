@@ -17,6 +17,7 @@ import {
 } from "firebase/storage";
 import { db, auth, storage } from "./firebaseConfig";
 import { assertContentAllowed, discardUploads, isContentBlocked } from "./moderation";
+import { emailDomain, subscribeScoped } from "./access";
 
 /* ================= TYPES ================= */
 
@@ -158,6 +159,7 @@ export const createPost = async (params: {
     comment_count: 0,
     created_date: serverTimestamp(),
     is_active: true,
+    email_domain: emailDomain(user.email),
   });
 
   return review;
@@ -218,24 +220,12 @@ export const votePollSingleChoice = async (
    HOME FEED (REAL-TIME)
 ========================================================= */
 
+/** Yalnızca görünür uzantılardan (kendi uzantım + Akış paylaşım grupları) gelen paylaşımlar. */
 export const subscribeHomeFeedPosts = (
+  domains: string[],
   callback: (posts: any[]) => void
-) => {
-  const q = query(
-    collection(db, "posts"),
-    where("is_active", "==", true),
-    orderBy("created_date", "desc")
-  );
-
-  return onSnapshot(q, (snap) => {
-    callback(
-      snap.docs.map((d) => ({
-        id: d.id,
-        ...d.data(),
-      }))
-    );
-  });
-};
+) =>
+  subscribeScoped("posts", [where("is_active", "==", true)], "created_date", domains, callback);
 
 /* =========================================================
    PROFILE FEED (MY POSTS)
