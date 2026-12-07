@@ -115,6 +115,10 @@ export const deleteMyAccount = async (password: string): Promise<string[]> => {
     deleteQueryDocs(query(collection(db, "users", uid, "muted_users"))), failures);
   await attempt("Gizlenen paylaşımlar", () =>
     deleteQueryDocs(query(collection(db, "users", uid, "hidden_posts"))), failures);
+  await attempt("Market favorileri", () =>
+    deleteQueryDocs(query(collection(db, "users", uid, "favorite_listings"))), failures);
+  await attempt("Fakülte favorileri", () =>
+    deleteQueryDocs(query(collection(db, "users", uid, "favorite_faculty_posts"))), failures);
   await attempt("Engellenenler", () =>
     deleteQueryDocs(query(collection(db, "blocks"), where("blocker_id", "==", uid))), failures);
   await attempt("Mesaj kutusu", () =>

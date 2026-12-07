@@ -20,6 +20,9 @@ import DeleteAccountScreen from "../screens/DeleteAccountScreen";
 import FeedbackScreen from "../screens/FeedbackScreen";
 import AccountRequestsScreen from "../screens/AccountRequestsScreen";
 import { SafetyProvider } from "../context/SafetyContext";
+import { FavoritesProvider } from "../context/FavoritesContext";
+import FavoriteListingsScreen from "../screens/FavoriteListingsScreen";
+import FavoriteFacultyPostsScreen from "../screens/FavoriteFacultyPostsScreen";
 import { AccessProvider } from "../context/AccessContext";
 import { auth } from "../firebase/firebaseConfig";
 import { usePushRegistration } from "../notifications/push";
@@ -32,6 +35,7 @@ export default function RootNavigator() {
   return (
     <AccessProvider>
     <SafetyProvider>
+    <FavoritesProvider>
     <Stack.Navigator>
     
     
@@ -119,7 +123,12 @@ export default function RootNavigator() {
       <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
       <Stack.Screen name="Feedback" component={FeedbackScreen} />
       <Stack.Screen name="AccountRequests" component={AccountRequestsScreen} />
+
+      {/* ---------------- FAVORİLER ---------------- */}
+      <Stack.Screen name="MarketFavorites" component={FavoriteListingsScreen} />
+      <Stack.Screen name="FacultyFavorites" component={FavoriteFacultyPostsScreen} />
     </Stack.Navigator>
+    </FavoritesProvider>
     </SafetyProvider>
     </AccessProvider>
   );

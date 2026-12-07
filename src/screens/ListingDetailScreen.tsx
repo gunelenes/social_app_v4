@@ -14,6 +14,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { auth, db } from "../firebase/firebaseConfig";
 import { deleteDoc, doc } from "firebase/firestore";
 import { ensureDirectChat } from "../services/chat";
+import FavoriteButton from "../components/FavoriteButton";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -47,6 +48,12 @@ export default function ListingDetailScreen({ route, navigation }: any) {
           </View>
         </TouchableOpacity>
       ),
+      headerRight: () =>
+        isOwner || !listing.id ? null : (
+          <View style={[styles.headerIconContainer, { marginRight: 16 }]}>
+            <FavoriteButton kind="market" id={listing.id} size={22} color="#fff" />
+          </View>
+        ),
     });
   }, []);
 

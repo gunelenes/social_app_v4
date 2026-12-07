@@ -22,6 +22,7 @@ import {
 } from "../firebase/facultyPosts";
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
+import FavoriteButton from "../components/FavoriteButton";
 import { useSafety } from "../context/SafetyContext";
 import {
   isHiddenByModeration,
@@ -166,7 +167,14 @@ export default function FacultyFeedScreen({ navigation }: any) {
           <Text style={styles.headerSubtitle}>Fakülte Feed</Text>
         </View>
 
-        <View style={{ width: 28 }} />
+        <TouchableOpacity
+          onPress={() => navigation.navigate("FacultyFavorites")}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          style={{ width: 28, alignItems: "flex-end" }}
+          accessibilityLabel="Fakülte Favorilerim"
+        >
+          <Ionicons name="heart-outline" size={24} color="#1e293b" />
+        </TouchableOpacity>
       </View>
 
       <FlatList
@@ -218,6 +226,13 @@ export default function FacultyFeedScreen({ navigation }: any) {
                   <Text style={styles.timestamp}>{formatTimestamp(item.created_at)}</Text>
                 </View>
               </TouchableOpacity>
+              <FavoriteButton
+                kind="faculty"
+                id={item.id}
+                size={22}
+                color="#94a3b8"
+                style={styles.favoriteButton}
+              />
               {!isMyPost && (
                 <TouchableOpacity
                   style={styles.moreButton}
@@ -511,6 +526,13 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
+  },
+  favoriteButton: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 8,
   },
   moreButton: {
     width: 32,

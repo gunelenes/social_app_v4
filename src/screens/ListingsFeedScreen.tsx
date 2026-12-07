@@ -15,7 +15,8 @@ import {
   orderBy,
   query,
 } from "firebase/firestore";
-import { db } from "../firebase/firebaseConfig";
+import { auth, db } from "../firebase/firebaseConfig";
+import FavoriteButton from "../components/FavoriteButton";
 import { isHiddenByModeration, isPendingModeration } from "../firebase/moderation";
 import PendingBanner from "../components/PendingBanner";
 import { subscribeScoped } from "../firebase/access";
@@ -82,6 +83,19 @@ export default function ListingsFeedScreen({ navigation }: any) {
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.listContent}
+        ListHeaderComponent={
+          <View style={styles.listHeader}>
+            <Text style={styles.listTitle}>Kampüs Market</Text>
+            <TouchableOpacity
+              style={styles.favoritesLink}
+              onPress={() => navigation.navigate("MarketFavorites")}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="heart" size={16} color="#ef4444" />
+              <Text style={styles.favoritesLinkText}>Favorilerim</Text>
+            </TouchableOpacity>
+          </View>
+        }
         renderItem={({ item }) => {
           const currentImageIndex = imageIndices[item.id] || 0;
           const hasMultipleImages = item.images?.length > 1;
@@ -119,6 +133,10 @@ export default function ListingsFeedScreen({ navigation }: any) {
                 >
                   <Text style={styles.badgeText}>İLAN</Text>
                 </LinearGradient>
+
+                {item.uid !== auth.currentUser?.uid && (
+                  <FavoriteButton kind="market" id={item.id} style={styles.favoriteButton} />
+                )}
               </View>
 
               {/* Text */}
@@ -264,6 +282,36 @@ const styles = StyleSheet.create({
     color: "#94a3b8",
   },
 
+  favoriteButton: {
+    marginLeft: 10,
+  },
+  listHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  listTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#1e293b",
+  },
+  favoritesLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#fee2e2",
+  },
+  favoritesLinkText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1e293b",
+  },
   badge: {
     paddingHorizontal: 10,
     paddingVertical: 6,

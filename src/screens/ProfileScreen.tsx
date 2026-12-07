@@ -42,6 +42,8 @@ import {
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
 import { emailDomain } from "../firebase/access";
 import ProfileAvatar from "../components/ProfileAvatar";
+import { SettingsRow, SettingsSection } from "../components/settings/SettingsRow";
+import { useFavorites } from "../context/FavoritesContext";
 
 type TabType = "posts" | "files" | "notes" | "polls";
 
@@ -49,6 +51,7 @@ const { width, height } = Dimensions.get("window");
 const GRID_ITEM_SIZE = (width - 52) / 3;
 
 export default function ProfileScreen({ navigation, route }: any) {
+  const { marketList, facultyList } = useFavorites();
   const [activeTab, setActiveTab] = useState<TabType>("posts");
   const [posts, setPosts] = useState<any[]>([]);
   const [selectedPost, setSelectedPost] = useState<any>(null);
@@ -411,6 +414,25 @@ export default function ProfileScreen({ navigation, route }: any) {
           <TouchableOpacity style={styles.shareButton} activeOpacity={0.8}>
             <Ionicons name="share-social-outline" size={20} color="#667eea" />
           </TouchableOpacity>
+        </View>
+
+        {/* ❤️ Favoriler (iki ayrı kategori) */}
+        <View style={styles.favoritesContainer}>
+          <SettingsSection title="Favorilerim">
+            <SettingsRow
+              icon="pricetag-outline"
+              label="Market Favorilerim"
+              badge={marketList.length}
+              onPress={() => navigation.navigate("MarketFavorites")}
+            />
+            <SettingsRow
+              icon="school-outline"
+              label="Fakülte Favorilerim"
+              badge={facultyList.length}
+              onPress={() => navigation.navigate("FacultyFavorites")}
+              isLast
+            />
+          </SettingsSection>
         </View>
 
         <View style={styles.tabsContainer}>
@@ -960,6 +982,10 @@ const styles = StyleSheet.create({
   statNumber: { fontSize: 24, fontWeight: "700", color: "#667eea", marginBottom: 4 },
   statLabel: { fontSize: 13, color: "#64748b", fontWeight: "600" },
   statDivider: { width: 1, backgroundColor: "#e2e8f0", marginHorizontal: 8 },
+  favoritesContainer: {
+    paddingHorizontal: 20,
+    marginTop: 20,
+  },
   actionsContainer: {
     flexDirection: "row",
     paddingHorizontal: 20,
