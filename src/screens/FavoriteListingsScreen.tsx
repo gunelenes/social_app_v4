@@ -7,11 +7,11 @@ import { useSafety } from "../context/SafetyContext";
 import { useFavoritePreviews } from "../hooks/useFavoritePreviews";
 import { isHiddenByModeration } from "../firebase/moderation";
 import FavoriteButton from "../components/FavoriteButton";
-import EmptyList from "../components/settings/EmptyList";
+import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
 
 /** Market Favorilerim: favorilere eklenen ilanlar. */
 export default function FavoriteListingsScreen({ navigation }: any) {
-  const { marketList } = useFavorites();
+  const { marketList, marketLoaded } = useFavorites();
   const { isUserHidden } = useSafety();
   const previews = useFavoritePreviews("market", marketList);
 
@@ -42,12 +42,22 @@ export default function FavoriteListingsScreen({ navigation }: any) {
       <FlatList
         data={visible}
         keyExtractor={(f) => f.id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, visible.length === 0 && styles.listEmpty]}
         ListEmptyComponent={
-          <EmptyList
-            icon="heart-outline"
-            text={"Henüz favori ilanın yok.\nİlan kartlarındaki kalbe dokunarak ekleyebilirsin."}
-          />
+          !marketLoaded ? (
+            <LoadingState text="Favoriler yükleniyor..." />
+          ) : marketList.length > 0 ? (
+            <NoFilterResults />
+          ) : (
+            <EmptyState
+              icon="heart-outline"
+              title="Henüz favori ilanın yok"
+              description="Beğendiğin ilanlardaki kalbe dokun, hepsi burada seni beklesin."
+              actionLabel="İlanlara göz at"
+              actionIcon="pricetag-outline"
+              onAction={() => navigation.navigate("MainTabs", { screen: "Listings" })}
+            />
+          )
         }
         renderItem={({ item }) => {
           const p = previews[item.id];
@@ -96,6 +106,7 @@ export default function FavoriteListingsScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f7fa" },
   list: { padding: 16, gap: 10 },
+  listEmpty: { flexGrow: 1 },
   flex: { flex: 1 },
   row: {
     flexDirection: "row",

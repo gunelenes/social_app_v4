@@ -23,6 +23,7 @@ import { isHiddenByModeration, isSensitive, sensitiveReason } from "../firebase/
 import { useSectionDomains } from "../context/AccessContext";
 import SensitiveContentGate, { SensitiveCommentText } from "../components/SensitiveContentGate";
 import PendingBanner from "../components/PendingBanner";
+import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
 
 export default function FeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -109,11 +110,8 @@ export default function FeedScreen({ navigation }: any) {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.loading}>
-        <View style={styles.loadingContainer}>
-          <View style={styles.spinner} />
-          <Text style={styles.loadingText}>Yükleniyor...</Text>
-        </View>
+      <SafeAreaView style={styles.container}>
+        <LoadingState text="Akış yükleniyor..." />
       </SafeAreaView>
     );
   }
@@ -123,8 +121,21 @@ export default function FeedScreen({ navigation }: any) {
       <FlatList
   data={visiblePosts}
   keyExtractor={(i) => i.id}
-  contentContainerStyle={styles.listContent}
+  contentContainerStyle={[styles.listContent, visiblePosts.length === 0 && styles.listContentEmpty]}
   showsVerticalScrollIndicator={false}
+  ListEmptyComponent={
+    posts.length > 0 ? (
+      <NoFilterResults />
+    ) : (
+      <EmptyState
+        icon="newspaper-outline"
+        title="Akışta henüz paylaşım yok"
+        description="Kampüsten ilk paylaşımı sen yap; duyuru, soru ya da anket paylaşabilirsin."
+        actionLabel="Paylaşım oluştur"
+        onAction={() => navigation.navigate("PostModal")}
+      />
+    )
+  }
 
     ListHeaderComponent={
       <TouchableOpacity
@@ -335,11 +346,8 @@ export default function FeedScreen({ navigation }: any) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f7fa" },
-  loading: { flex: 1, alignItems: "center", justifyContent: "center" },
-  loadingContainer: { alignItems: "center", gap: 16 },
-  spinner: { width: 40, height: 40, borderRadius: 20, borderWidth: 3, borderColor: "#e0e7ff", borderTopColor: "#667eea" },
-  loadingText: { fontSize: 16, color: "#64748b" },
   listContent: { padding: 16, paddingBottom: 32 },
+  listContentEmpty: { flexGrow: 1 },
   card: { backgroundColor: "#ffffff", borderRadius: 20, marginBottom: 16, elevation: 3, overflow: "hidden" },
   cardHeader: { flexDirection: "row", alignItems: "center", padding: 16, paddingBottom: 12 },
   cardHeaderProfile: { flex: 1, flexDirection: "row", alignItems: "center" },

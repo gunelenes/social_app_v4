@@ -26,6 +26,9 @@ import {
 type FavoritesState = {
   marketList: Favorite[];
   facultyList: Favorite[];
+  /** İlk anlık görüntü geldi mi (boş ekran / yükleniyor ayrımı için) */
+  marketLoaded: boolean;
+  facultyLoaded: boolean;
   isFavorite: (kind: FavoriteKind, id?: string | null) => boolean;
   toggleFavorite: (kind: FavoriteKind, id: string) => Promise<void>;
 };
@@ -35,11 +38,27 @@ const FavoritesContext = createContext<FavoritesState | null>(null);
 export function FavoritesProvider({ children }: { children: ReactNode }) {
   const [marketList, setMarketList] = useState<Favorite[]>([]);
   const [facultyList, setFacultyList] = useState<Favorite[]>([]);
+  const [marketLoaded, setMarketLoaded] = useState(false);
+  const [facultyLoaded, setFacultyLoaded] = useState(false);
   // Yazma sürerken gösterilecek geçici durum: id → favori mi
   const [optimistic, setOptimistic] = useState<Record<string, boolean>>({});
 
-  useEffect(() => subscribeFavorites("market", setMarketList), []);
-  useEffect(() => subscribeFavorites("faculty", setFacultyList), []);
+  useEffect(
+    () =>
+      subscribeFavorites("market", (list) => {
+        setMarketList(list);
+        setMarketLoaded(true);
+      }),
+    []
+  );
+  useEffect(
+    () =>
+      subscribeFavorites("faculty", (list) => {
+        setFacultyList(list);
+        setFacultyLoaded(true);
+      }),
+    []
+  );
 
   const marketIds = useMemo(() => new Set(marketList.map((f) => f.id)), [marketList]);
   const facultyIds = useMemo(() => new Set(facultyList.map((f) => f.id)), [facultyList]);
@@ -75,8 +94,8 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ marketList, facultyList, isFavorite, toggleFavorite }),
-    [marketList, facultyList, isFavorite, toggleFavorite]
+    () => ({ marketList, facultyList, marketLoaded, facultyLoaded, isFavorite, toggleFavorite }),
+    [marketList, facultyList, marketLoaded, facultyLoaded, isFavorite, toggleFavorite]
   );
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>;

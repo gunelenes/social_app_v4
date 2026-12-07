@@ -23,6 +23,7 @@ import {
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import FavoriteButton from "../components/FavoriteButton";
+import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
 import { useSafety } from "../context/SafetyContext";
 import {
   isHiddenByModeration,
@@ -96,12 +97,15 @@ export default function FacultyFeedScreen({ navigation }: any) {
   useEffect(() => {
     const user = auth.currentUser;
     if (!user) return;
-    getDoc(doc(db, "users", user.uid)).then((snap) => {
-      if (!snap.exists()) return;
-      const data: any = snap.data();
-      setFaculty(data.faculty || "");
-      setUsername(data.username || "");
-    });
+    getDoc(doc(db, "users", user.uid))
+      .then((snap) => {
+        const data: any = snap.exists() ? snap.data() : {};
+        setFaculty(data.faculty || "");
+        setUsername(data.username || "");
+        // Fakülte bilgisi yoksa akış hiç sorgulanmaz; yükleme ekranında takılı kalmasın
+        if (!data.faculty) setLoading(false);
+      })
+      .catch(() => setLoading(false));
   }, []);
 
   // Fakülte + görünür uzantılar belli olunca dinle; paylaşım grupları değişince yeniden.
@@ -139,11 +143,8 @@ export default function FacultyFeedScreen({ navigation }: any) {
 
   if (loading) {
     return (
-      <SafeAreaView style={styles.loading}>
-        <View style={styles.loadingContainer}>
-          <View style={styles.spinner} />
-          <Text style={styles.loadingText}>Fakülten hazırlanıyor...</Text>
-        </View>
+      <SafeAreaView style={styles.container}>
+        <LoadingState text="Fakülten hazırlanıyor..." />
       </SafeAreaView>
     );
   }
@@ -180,8 +181,27 @@ export default function FacultyFeedScreen({ navigation }: any) {
       <FlatList
         data={visiblePosts}
         keyExtractor={(i) => i.id}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, visiblePosts.length === 0 && styles.listContentEmpty]}
         showsVerticalScrollIndicator={false}
+        ListEmptyComponent={
+          !faculty ? (
+            <EmptyState
+              icon="school-outline"
+              title="Fakülte bilgin bulunamadı"
+              description="Profilinde fakülte bilgisi olmadığı için fakülte akışı gösterilemiyor."
+            />
+          ) : posts.length > 0 ? (
+            <NoFilterResults />
+          ) : (
+            <EmptyState
+              icon="school-outline"
+              title="Fakültende henüz paylaşım yok"
+              description="Ders notu, dosya veya anket paylaşarak fakülte akışını başlatan ilk kişi ol."
+              actionLabel="Paylaşım oluştur"
+              onAction={handleCreatePost}
+            />
+          )
+        }
         renderItem={({ item }) => {
           const pollOptions = Array.isArray(item.poll_options) ? item.poll_options : [];
           const totalVotes = pollOptions.reduce((s: number, o: any) => s + (o.votes || 0), 0);
@@ -459,17 +479,6 @@ function PollOption({ text, votes, percent, isTop, disabled, onPress }: any) {
 /* ---------------------------------- */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f7fa" },
-  loading: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#f5f7fa" },
-  loadingContainer: { alignItems: "center", gap: 16 },
-  spinner: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 3,
-    borderColor: "#e0e7ff",
-    borderTopColor: "#667eea",
-  },
-  loadingText: { fontSize: 16, color: "#64748b", fontWeight: "600" },
 
   header: {
     flexDirection: "row",
@@ -503,6 +512,7 @@ const styles = StyleSheet.create({
   },
 
   listContent: { padding: 16, paddingBottom: 100 },
+  listContentEmpty: { flexGrow: 1 },
 
   card: {
     backgroundColor: "#ffffff",

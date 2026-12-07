@@ -8,7 +8,7 @@ import { useFavoritePreviews } from "../hooks/useFavoritePreviews";
 import { isHiddenByModeration } from "../firebase/moderation";
 import { downloadAndShareFile } from "../utils/downloadFile";
 import FavoriteButton from "../components/FavoriteButton";
-import EmptyList from "../components/settings/EmptyList";
+import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
@@ -24,7 +24,7 @@ const TYPES: Record<string, { label: string; icon: IconName }> = {
  * Fakülte paylaşımlarının ayrı bir detay ekranı olmadığı için her kayıt burada kart olarak gösterilir.
  */
 export default function FavoriteFacultyPostsScreen({ navigation }: any) {
-  const { facultyList } = useFavorites();
+  const { facultyList, facultyLoaded } = useFavorites();
   const { isUserHidden, hiddenPostIds } = useSafety();
   const previews = useFavoritePreviews("faculty", facultyList);
 
@@ -57,12 +57,22 @@ export default function FavoriteFacultyPostsScreen({ navigation }: any) {
       <FlatList
         data={visible}
         keyExtractor={(f) => f.id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, visible.length === 0 && styles.listEmpty]}
         ListEmptyComponent={
-          <EmptyList
-            icon="heart-outline"
-            text={"Henüz favori paylaşımın yok.\nFakülte akışındaki kalbe dokunarak ekleyebilirsin."}
-          />
+          !facultyLoaded ? (
+            <LoadingState text="Favoriler yükleniyor..." />
+          ) : facultyList.length > 0 ? (
+            <NoFilterResults />
+          ) : (
+            <EmptyState
+              icon="heart-outline"
+              title="Henüz favori paylaşımın yok"
+              description="Fakülte akışındaki ders notlarını ve paylaşımları kalbe dokunarak buraya kaydedebilirsin."
+              actionLabel="Fakülte akışına git"
+              actionIcon="school-outline"
+              onAction={() => navigation.navigate("FacultyFeed")}
+            />
+          )
         }
         renderItem={({ item }) => {
           const p = previews[item.id];
@@ -144,6 +154,7 @@ export default function FavoriteFacultyPostsScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f7fa" },
   list: { padding: 16, gap: 10 },
+  listEmpty: { flexGrow: 1 },
   flex: { flex: 1 },
   card: {
     padding: 12,

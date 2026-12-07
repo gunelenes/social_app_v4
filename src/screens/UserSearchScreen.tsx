@@ -20,6 +20,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafety } from "../context/SafetyContext";
 import { useSectionDomains } from "../context/AccessContext";
+import { NoSearchResults } from "../components/EmptyState";
 
 export default function UserSearchScreen({ navigation }: any) {
   const [search, setSearch] = useState("");
@@ -82,7 +83,10 @@ export default function UserSearchScreen({ navigation }: any) {
       u.username?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const EmptyState = () => (
+  const EmptyState = () =>
+    search ? (
+      <NoSearchResults onClear={() => setSearch("")} />
+    ) : (
     <View style={styles.emptyState}>
       <View style={styles.emptyIconContainer}>
         <LinearGradient

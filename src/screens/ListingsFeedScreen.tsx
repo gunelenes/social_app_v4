@@ -17,6 +17,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "../firebase/firebaseConfig";
 import FavoriteButton from "../components/FavoriteButton";
+import { EmptyState, LoadingState } from "../components/EmptyState";
 import { isHiddenByModeration, isPendingModeration } from "../firebase/moderation";
 import PendingBanner from "../components/PendingBanner";
 import { subscribeScoped } from "../firebase/access";
@@ -30,6 +31,7 @@ const IMAGE_WIDTH = width - 32;
 
 export default function ListingsFeedScreen({ navigation }: any) {
   const [listings, setListings] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
   const { domains: marketDomains, key: marketKey, ready: accessReady } = useSectionDomains("market");
   const [imageIndices, setImageIndices] = useState<Record<string, number>>({});
 
@@ -57,6 +59,7 @@ export default function ListingsFeedScreen({ navigation }: any) {
       // İncelemedeki ilanlar (otomatik moderasyon) yalnızca sahibine gösterilir.
       const data = all.filter((item) => !isHiddenByModeration(item, item.uid));
       setListings(data);
+      setLoading(false);
 
       const indices: Record<string, number> = {};
       data.forEach((item) => {
@@ -82,7 +85,20 @@ export default function ListingsFeedScreen({ navigation }: any) {
         data={listings}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, listings.length === 0 && styles.listContentEmpty]}
+        ListEmptyComponent={
+          loading ? (
+            <LoadingState text="İlanlar yükleniyor..." />
+          ) : (
+            <EmptyState
+              icon="pricetag-outline"
+              title="Henüz ilan yok"
+              description="Kampüs Market'te şu an ilan bulunmuyor. Satmak ya da paylaşmak istediğin bir şey varsa ilk ilanı sen ver."
+              actionLabel="İlan oluştur"
+              onAction={() => navigation.navigate("CreateListing")}
+            />
+          )
+        }
         ListHeaderComponent={
           <View style={styles.listHeader}>
             <Text style={styles.listTitle}>Kampüs Market</Text>
@@ -284,6 +300,9 @@ const styles = StyleSheet.create({
 
   favoriteButton: {
     marginLeft: 10,
+  },
+  listContentEmpty: {
+    flexGrow: 1,
   },
   listHeader: {
     flexDirection: "row",
