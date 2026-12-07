@@ -66,10 +66,6 @@ export default function NameSetupScreen() {
           </LinearGradient>
 
           <Text style={styles.title}>Adını ve soyadını gir</Text>
-          <Text style={styles.subtitle}>
-            Kampüsteki arkadaşların seni tanıyabilsin diye kullanıcı adın adından ve soyadından
-            oluşturulur.
-          </Text>
 
           <Text style={styles.label}>Ad</Text>
           <TextInput
@@ -164,15 +160,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     marginBottom: 20,
   },
-  title: { fontSize: 22, fontWeight: "800", color: "#1e293b", textAlign: "center" },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 21,
-    color: "#64748b",
-    textAlign: "center",
-    marginTop: 8,
-    marginBottom: 24,
-  },
+  title: { fontSize: 22, fontWeight: "800", color: "#1e293b", textAlign: "center", marginBottom: 24 },
   label: { fontSize: 13, fontWeight: "700", color: "#475569", marginBottom: 6, marginLeft: 4 },
   input: {
     backgroundColor: "#fff",
