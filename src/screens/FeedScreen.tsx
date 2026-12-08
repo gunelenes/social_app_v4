@@ -24,6 +24,8 @@ import { useSectionDomains } from "../context/AccessContext";
 import SensitiveContentGate, { SensitiveCommentText } from "../components/SensitiveContentGate";
 import PendingBanner from "../components/PendingBanner";
 import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
+import ReactionBar from "../components/ReactionBar";
+import { summarizeReactions } from "../firebase/reactions";
 
 export default function FeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -170,6 +172,7 @@ export default function FeedScreen({ navigation }: any) {
             (c) => !isUserHidden(c.user_id) && !isHiddenByModeration(c, c.user_id)
           );
           const isMyPost = item.user_id === auth.currentUser?.uid;
+          const reactionTotal = summarizeReactions(item.reactions, auth.currentUser?.uid).total;
 
           return (
             <View style={styles.card}>
@@ -279,9 +282,15 @@ export default function FeedScreen({ navigation }: any) {
 
               {/* Stats Footer */}
               <View style={styles.footer}>
-                <View style={styles.statItem}>
-                  <Text style={styles.statIcon}>💬</Text>
-                  <Text style={styles.statText}>{item.comment_count ?? 0}</Text>
+                <ReactionBar collection="posts" postId={item.id} reactions={item.reactions} />
+                <View style={styles.footerStats}>
+                  {reactionTotal > 0 && (
+                    <Text style={styles.reactionTotal}>{reactionTotal} tepki</Text>
+                  )}
+                  <View style={styles.statItem}>
+                    <Text style={styles.statIcon}>💬</Text>
+                    <Text style={styles.statText}>{item.comment_count ?? 0}</Text>
+                  </View>
                 </View>
               </View>
 
@@ -384,7 +393,9 @@ const styles = StyleSheet.create({
   pollVotes: { fontSize: 13, color: "#64748b" },
   totalVotesContainer: { marginTop: 8 },
   totalVotes: { fontSize: 13, color: "#64748b", fontWeight: "600" },
-  footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, borderTopWidth: 1, borderTopColor: "#f1f5f9" },
+  footer: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8, borderTopWidth: 1, borderTopColor: "#f1f5f9" },
+  footerStats: { flexDirection: "row", alignItems: "center", gap: 10, marginLeft: "auto" },
+  reactionTotal: { fontSize: 13, fontWeight: "600", color: "#94a3b8" },
   statsContainer: { flexDirection: "row", alignItems: "center" },
   statItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   statIcon: { fontSize: 18 },

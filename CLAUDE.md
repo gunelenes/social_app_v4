@@ -45,6 +45,8 @@ Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 | `public_requests` (giriş ekranı talepleri, oturumsuz) | `contact_email` | `created_at` |
 | `app_config/access` (erişim ayarı, tek belge) | — | `updated_at` |
 
+`posts` ve `faculty_posts` belgelerindeki `reactions` haritası (`{ uid: "love" | "haha" | "fire" | "clap" | "sad" }`) hızlı emoji tepkilerini tutar. `src/firebase/reactions.ts` yazar, sayılar istemcide hesaplanır. Kural (`isOwnReactionChange`) herkesin yalnızca kendi anahtarını değiştirmesine izin verir.
+
 `feedback`, `account_requests` ve `public_requests` kayıtlarını `src/firebase/support.ts` yazar. Kayıt durumunu (`status`) sadece admin değiştirir.
 
 ## Uzantı (e-posta domain) erişim modeli

@@ -23,6 +23,8 @@ import {
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import FavoriteButton from "../components/FavoriteButton";
+import ReactionBar from "../components/ReactionBar";
+import { summarizeReactions } from "../firebase/reactions";
 import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
 import { useSafety } from "../context/SafetyContext";
 import {
@@ -210,6 +212,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
             (c) => !isUserHidden(c.user_id) && !isHiddenByModeration(c, c.user_id)
           );
           const isMyPost = item.user_id === auth.currentUser?.uid;
+          const reactionTotal = summarizeReactions(item.reactions, auth.currentUser?.uid).total;
 
           const pollEnded = item.poll_end_at && item.poll_end_at.toMillis() < Date.now();
 
@@ -353,9 +356,15 @@ export default function FacultyFeedScreen({ navigation }: any) {
 
               {/* Stats Footer */}
               <View style={styles.footer}>
-                <View style={styles.statItem}>
-                  <Ionicons name="chatbubble-outline" size={18} color="#64748b" />
-                  <Text style={styles.statText}>{item.comment_count ?? 0}</Text>
+                <ReactionBar collection="faculty_posts" postId={item.id} reactions={item.reactions} />
+                <View style={styles.footerStats}>
+                  {reactionTotal > 0 && (
+                    <Text style={styles.reactionTotal}>{reactionTotal} tepki</Text>
+                  )}
+                  <View style={styles.statItem}>
+                    <Ionicons name="chatbubble-outline" size={18} color="#64748b" />
+                    <Text style={styles.statText}>{item.comment_count ?? 0}</Text>
+                  </View>
                 </View>
               </View>
 
@@ -656,12 +665,19 @@ const styles = StyleSheet.create({
   totalVotes: { fontSize: 13, color: "#64748b", fontWeight: "600" },
 
   footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 8,
     borderTopWidth: 1,
     borderTopColor: "#f1f5f9",
   },
+  footerStats: { flexDirection: "row", alignItems: "center", gap: 10, marginLeft: "auto" },
+  reactionTotal: { fontSize: 13, fontWeight: "600", color: "#94a3b8" },
   statItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   statText: { fontSize: 14, fontWeight: "600", color: "#64748b" },
 
