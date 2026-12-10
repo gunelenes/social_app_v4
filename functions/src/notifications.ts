@@ -60,7 +60,7 @@ export function buildMessages(
   }));
 }
 
-type Ticket = { status: "ok" | "error"; details?: { error?: string } };
+export type Ticket = { status: "ok" | "error"; details?: { error?: string } };
 
 /** Ticket listesinden artık geçersiz olan (DeviceNotRegistered) token'ları bulur. */
 export function deadTokens(messages: PushMessage[], tickets: Ticket[]): string[] {
@@ -71,7 +71,7 @@ export function deadTokens(messages: PushMessage[], tickets: Ticket[]): string[]
   );
 }
 
-async function sendExpoPush(messages: PushMessage[]): Promise<Ticket[]> {
+export async function sendExpoPush(messages: PushMessage[]): Promise<Ticket[]> {
   const res = await fetch(EXPO_PUSH_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },

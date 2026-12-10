@@ -4,6 +4,7 @@ import TabNavigator from "./TabNavigator";
 
 import PostModalScreen from "../screens/PostModalScreen";
 import CommentsScreen from "../screens/CommentsScreen";
+import PostDetailScreen from "../screens/PostDetailScreen";
 import UserSearchScreen from "../screens/UserSearchScreen";
 import ChatScreen from "../screens/ChatScreen";
 import ListingDetailScreen from "../screens/ListingDetailScreen";
@@ -107,6 +108,13 @@ function AppStack() {
           title: "Yorumlar",
           headerBackTitle: "Geri",
         }}
+      />
+
+      {/* ---------------- TEK PAYLAŞIM (bildirimden açılır) ---------------- */}
+      <Stack.Screen
+        name="PostDetail"
+        component={PostDetailScreen}
+        options={{ title: "Paylaşım", headerBackTitle: "Geri" }}
       />
 
       {/* ---------------- USER PROFILE (READ ONLY) ---------------- */}

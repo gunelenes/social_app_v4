@@ -32,6 +32,14 @@ service cloud.firestore {
     }
 
     /* =========================
+       🔔 SOSYAL BİLDİRİM SPAM SINIRI (yorum / anket push sayaçları)
+       (Sadece Cloud Functions erişebilir: functions/src/socialNotifications.ts)
+    ========================= */
+    match /notification_throttle/{id} {
+      allow read, write: if false;
+    }
+
+    /* =========================
        🔐 ERİŞİM AYARI (admin panelinden yönetilir)
        Kayıt ekranı oturum açmadan izinli uzantıları okur.
     ========================= */
@@ -163,8 +171,9 @@ service cloud.firestore {
         && request.resource.data.is_active == true
         && !('moderation' in request.resource.data);
 
+      // comment_count yalnızca sunucuda tutulur (functions/src/postCleanup.ts).
       allow update: if request.auth != null
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active', 'comment_count'])
         && (
           resource.data.user_id == request.auth.uid
           ||
@@ -189,8 +198,10 @@ service cloud.firestore {
         allow update: if request.auth != null
           && resource.data.user_id == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active']);
+        // Yorumu yazan veya gönderinin sahibi silebilir. comment_count'u sunucu düşürür.
         allow delete: if request.auth != null
-          && resource.data.user_id == request.auth.uid;
+          && (resource.data.user_id == request.auth.uid
+              || get(/databases/$(database)/documents/posts/$(postId)).data.user_id == request.auth.uid);
       }
     }
 
@@ -235,16 +246,29 @@ service cloud.firestore {
     match /listings/{listingId} {
       allow read: if true;
 
+      // Satış durumu ve kategori yalnızca bilinen değerleri alabilir.
+      // Kategori anahtarları src/constants/listingCategories.ts ile aynı kalmalı.
+      function validListingFields(d) {
+        return (!('status' in d) || d.status in ['active', 'sold'])
+          && (!('category' in d) || d.category in ['books', 'electronics', 'home', 'sports', 'hobby']);
+      }
+
       allow create: if request.auth != null
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.images is list
         && request.resource.data.images.size() > 0
         && request.resource.data.shortText is string
-        && !('moderation' in request.resource.data);
+        && !('moderation' in request.resource.data)
+        && (!('status' in request.resource.data) || request.resource.data.status == 'active')
+        && validListingFields(request.resource.data);
 
+      // Sahibi ilanı düzenleyebilir, satıldı / tekrar satışta yapabilir;
+      // sahiplik, uzantı ve oluşturma tarihi değiştirilemez.
       allow update: if request.auth != null
         && resource.data.uid == request.auth.uid
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active']);
+        && !request.resource.data.diff(resource.data).affectedKeys()
+             .hasAny(['moderation', 'is_active', 'uid', 'email_domain', 'createdAt'])
+        && validListingFields(request.resource.data);
 
       allow delete: if request.auth != null
         && resource.data.uid == request.auth.uid;
@@ -295,8 +319,9 @@ service cloud.firestore {
         && request.resource.data.comment_count == 0
         && !('moderation' in request.resource.data);
 
+      // comment_count yalnızca sunucuda tutulur (functions/src/postCleanup.ts).
       allow update: if request.auth != null
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active'])
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active', 'comment_count'])
         && (
           resource.data.user_id == request.auth.uid
           ||
@@ -305,13 +330,6 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data)
               .changedKeys()
               .hasOnly(["poll_options"])
-          )
-          ||
-          (
-            request.resource.data.diff(resource.data)
-              .changedKeys()
-              .hasOnly(["comment_count"])
-            && request.resource.data.comment_count >= 0
           )
           ||
           isOwnReactionChange()
@@ -328,8 +346,10 @@ service cloud.firestore {
         allow update: if request.auth != null
           && resource.data.user_id == request.auth.uid
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['moderation', 'is_active']);
+        // Yorumu yazan veya gönderinin sahibi silebilir. comment_count'u sunucu düşürür.
         allow delete: if request.auth != null
-          && resource.data.user_id == request.auth.uid;
+          && (resource.data.user_id == request.auth.uid
+              || get(/databases/$(database)/documents/faculty_posts/$(postId)).data.user_id == request.auth.uid);
       }
 
       match /votes/{voteUserId} {

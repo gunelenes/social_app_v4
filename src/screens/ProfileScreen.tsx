@@ -31,6 +31,7 @@ import {
   showInReviewAlert,
 } from "../firebase/moderation";
 import { subscribeMyProfilePosts, votePollSingleChoice } from "../firebase/posts";
+import { confirmDeletePost } from "../firebase/postActions";
 
 import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
@@ -516,7 +517,13 @@ export default function ProfileScreen({ navigation, route }: any) {
                   </LinearGradient>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={styles.actionBtnDanger} activeOpacity={0.7}>
+                <TouchableOpacity
+                  style={styles.actionBtnDanger}
+                  activeOpacity={0.7}
+                  onPress={() =>
+                    selectedPost && confirmDeletePost("posts", selectedPost.id, closeModal)
+                  }
+                >
                   <Ionicons name="trash-outline" size={20} color="#ef4444" />
                   <Text style={styles.actionTextDanger}>Sil</Text>
                 </TouchableOpacity>

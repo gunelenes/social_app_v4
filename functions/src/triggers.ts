@@ -219,7 +219,7 @@ export const moderateComment = onDocumentCreated(
     const snap = event.data;
     if (!snap) return;
     const data = snap.data();
-    const postRef = getFirestore().collection("posts").doc(event.params.postId);
+    // Yorum silinirse comment_count'u postCleanup.ts → syncPostCommentCount düşürür.
     await handleCreated({
       collection: "comments",
       surface: "comment",
@@ -227,9 +227,6 @@ export const moderateComment = onDocumentCreated(
       data,
       ownerId: str(data.user_id),
       ex: { texts: [str(data.text)], imageUrls: [] },
-      afterDelete: async () => {
-        await postRef.update({ comment_count: FieldValue.increment(-1) }).catch(() => undefined);
-      },
     });
   }
 );

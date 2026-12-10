@@ -7,6 +7,7 @@ import {
   View,
   Dimensions,
   ScrollView,
+  TextInput,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -22,9 +23,13 @@ import { isHiddenByModeration, isPendingModeration } from "../firebase/moderatio
 import PendingBanner from "../components/PendingBanner";
 import { subscribeScoped } from "../firebase/access";
 import { useSectionDomains } from "../context/AccessContext";
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useState, type ComponentProps } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import SoldBadge from "../components/SoldBadge";
+import { isSold, listingSearchText } from "../firebase/listings";
+import { LISTING_CATEGORIES, categoryLabel, type ListingCategory } from "../constants/listingCategories";
+import { normalizeTr } from "../utils/names";
 
 const { width } = Dimensions.get("window");
 const IMAGE_WIDTH = width - 32;
@@ -34,6 +39,34 @@ export default function ListingsFeedScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const { domains: marketDomains, key: marketKey, ready: accessReady } = useSectionDomains("market");
   const [imageIndices, setImageIndices] = useState<Record<string, number>>({});
+
+  /* ---------------- ARAMA / FİLTRE (istemci tarafı) ---------------- */
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState<ListingCategory | "all">("all");
+  const deferredSearch = useDeferredValue(search);
+
+  // Başlık + açıklama, snapshot başına bir kez normalize edilir.
+  const searchIndex = useMemo(
+    () => listings.map((item) => ({ item, text: listingSearchText(item) })),
+    [listings]
+  );
+
+  const filtered = useMemo(() => {
+    const term = normalizeTr(deferredSearch.trim().replace(/\s+/g, " "));
+    return searchIndex
+      .filter(
+        ({ item, text }) =>
+          (categoryFilter === "all" || item.category === categoryFilter) &&
+          (!term || text.includes(term))
+      )
+      .map(({ item }) => item);
+  }, [searchIndex, deferredSearch, categoryFilter]);
+
+  const filtersActive = search.trim() !== "" || categoryFilter !== "all";
+  const clearFilters = () => {
+    setSearch("");
+    setCategoryFilter("all");
+  };
 
   /* ---------------- HEADER ---------------- */
   useLayoutEffect(() => {
@@ -56,8 +89,12 @@ export default function ListingsFeedScreen({ navigation }: any) {
   useEffect(() => {
     if (!accessReady) return;
     return subscribeScoped("listings", [], "createdAt", marketDomains, (all) => {
-      // İncelemedeki ilanlar (otomatik moderasyon) yalnızca sahibine gösterilir.
-      const data = all.filter((item) => !isHiddenByModeration(item, item.uid));
+      // İncelemedeki (otomatik moderasyon) ve satılan ilanlar yalnızca sahibine gösterilir;
+      // sahibi satılan ilanını "SATILDI" rozetiyle görür ve tekrar satışa çıkarabilir.
+      const myUid = auth.currentUser?.uid;
+      const data = all.filter(
+        (item) => !isHiddenByModeration(item, item.uid) && (!isSold(item) || item.uid === myUid)
+      );
       setListings(data);
       setLoading(false);
 
@@ -81,14 +118,76 @@ export default function ListingsFeedScreen({ navigation }: any) {
   /* ---------------- UI ---------------- */
   return (
     <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+      {/* Sabit üst alan: başlık, arama, filtreler (FlatList dışında: yazarken klavye kapanmaz) */}
+      <View style={styles.topArea}>
+        <View style={styles.listHeader}>
+          <Text style={styles.listTitle}>Kampüs Market</Text>
+          <TouchableOpacity
+            style={styles.favoritesLink}
+            onPress={() => navigation.navigate("MarketFavorites")}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="heart" size={16} color="#ef4444" />
+            <Text style={styles.favoritesLinkText}>Favorilerim</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.searchBar}>
+          <Ionicons name="search" size={18} color="#94a3b8" />
+          <TextInput
+            style={styles.searchInput}
+            value={search}
+            onChangeText={setSearch}
+            placeholder="İlanlarda ara..."
+            placeholderTextColor="#94a3b8"
+            returnKeyType="search"
+            autoCorrect={false}
+            autoCapitalize="none"
+          />
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch("")} hitSlop={10}>
+              <Ionicons name="close-circle" size={18} color="#94a3b8" />
+            </TouchableOpacity>
+          )}
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.chipRow}
+          keyboardShouldPersistTaps="handled"
+        >
+          <FilterChip label="Tümü" selected={categoryFilter === "all"} onPress={() => setCategoryFilter("all")} />
+          {LISTING_CATEGORIES.map((c) => (
+            <FilterChip
+              key={c.key}
+              label={c.label}
+              icon={c.icon}
+              selected={categoryFilter === c.key}
+              onPress={() => setCategoryFilter(categoryFilter === c.key ? "all" : c.key)}
+            />
+          ))}
+        </ScrollView>
+      </View>
+
       <FlatList
-        data={listings}
+        data={filtered}
         keyExtractor={(item) => item.id}
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.listContent, listings.length === 0 && styles.listContentEmpty]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        contentContainerStyle={[styles.listContent, filtered.length === 0 && styles.listContentEmpty]}
         ListEmptyComponent={
           loading ? (
             <LoadingState text="İlanlar yükleniyor..." />
+          ) : listings.length > 0 && filtersActive ? (
+            <EmptyState
+              icon="search-outline"
+              title="Aramanla eşleşen ilan yok"
+              description="Farklı bir kelime dene ya da filtreleri temizle."
+              actionLabel="Filtreleri temizle"
+              onAction={clearFilters}
+            />
           ) : (
             <EmptyState
               icon="pricetag-outline"
@@ -99,22 +198,11 @@ export default function ListingsFeedScreen({ navigation }: any) {
             />
           )
         }
-        ListHeaderComponent={
-          <View style={styles.listHeader}>
-            <Text style={styles.listTitle}>Kampüs Market</Text>
-            <TouchableOpacity
-              style={styles.favoritesLink}
-              onPress={() => navigation.navigate("MarketFavorites")}
-              activeOpacity={0.7}
-            >
-              <Ionicons name="heart" size={16} color="#ef4444" />
-              <Text style={styles.favoritesLinkText}>Favorilerim</Text>
-            </TouchableOpacity>
-          </View>
-        }
         renderItem={({ item }) => {
           const currentImageIndex = imageIndices[item.id] || 0;
           const hasMultipleImages = item.images?.length > 1;
+          const sold = isSold(item);
+          const catLabel = categoryLabel(item.category);
 
           return (
             <View style={styles.card}>
@@ -140,15 +228,19 @@ export default function ListingsFeedScreen({ navigation }: any) {
 
                 <View style={styles.headerInfo}>
                   <Text style={styles.username}>@{item.username}</Text>
-                  <Text style={styles.timestamp}>Yeni ilan</Text>
+                  <Text style={styles.timestamp}>{catLabel ?? "İlan"}</Text>
                 </View>
 
-                <LinearGradient
-                  colors={["#f59e0b", "#f97316"]}
-                  style={styles.badge}
-                >
-                  <Text style={styles.badgeText}>İLAN</Text>
-                </LinearGradient>
+                {sold ? (
+                  <SoldBadge />
+                ) : (
+                  <LinearGradient
+                    colors={["#f59e0b", "#f97316"]}
+                    style={styles.badge}
+                  >
+                    <Text style={styles.badgeText}>İLAN</Text>
+                  </LinearGradient>
+                )}
 
                 {item.uid !== auth.currentUser?.uid && (
                   <FavoriteButton kind="market" id={item.id} style={styles.favoriteButton} />
@@ -160,7 +252,7 @@ export default function ListingsFeedScreen({ navigation }: any) {
 
               {/* Images */}
               {item.images?.length > 0 && (
-                <View style={styles.imageSliderContainer}>
+                <View style={[styles.imageSliderContainer, sold && styles.soldImages]}>
                   <ScrollView
                     horizontal
                     pagingEnabled
@@ -237,6 +329,29 @@ export default function ListingsFeedScreen({ navigation }: any) {
   );
 }
 
+function FilterChip({
+  label,
+  icon,
+  selected,
+  onPress,
+}: {
+  label: string;
+  icon?: ComponentProps<typeof Ionicons>["name"];
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.chip, selected && styles.chipSelected]}
+      onPress={onPress}
+      activeOpacity={0.8}
+    >
+      {icon && <Ionicons name={icon} size={14} color={selected ? "#fff" : "#667eea"} />}
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 /* ---------------- STYLES ---------------- */
 
 const styles = StyleSheet.create({
@@ -247,8 +362,70 @@ const styles = StyleSheet.create({
 
   listContent: {
     paddingHorizontal: 16,
-    paddingTop: 12,     // ✅ HEADER ALTINDAN DÜZGÜN BAŞLAR
+    paddingTop: 4,
     paddingBottom: 120,
+  },
+
+  topArea: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 8,
+    gap: 10,
+  },
+
+  searchBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#fff",
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+    paddingHorizontal: 12,
+    height: 44,
+  },
+
+  searchInput: {
+    flex: 1,
+    fontSize: 15,
+    color: "#1e293b",
+    paddingVertical: 0,
+  },
+
+  chipRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+
+  chip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: "#fff",
+    borderWidth: 1,
+    borderColor: "#e2e8f0",
+  },
+
+  chipSelected: {
+    backgroundColor: "#667eea",
+    borderColor: "#667eea",
+  },
+
+  chipText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#1e293b",
+  },
+
+  chipTextSelected: {
+    color: "#fff",
+  },
+
+  soldImages: {
+    opacity: 0.55,
   },
 
   card: {
@@ -308,7 +485,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 12,
   },
   listTitle: {
     fontSize: 22,

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ScrollView,
   Image,
@@ -9,22 +9,48 @@ import {
   Alert,
   Dimensions,
   Animated,
+  ActivityIndicator,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { auth, db } from "../firebase/firebaseConfig";
-import { deleteDoc, doc } from "firebase/firestore";
+import { deleteDoc, doc, onSnapshot } from "firebase/firestore";
 import { ensureDirectChat } from "../services/chat";
 import FavoriteButton from "../components/FavoriteButton";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import SoldBadge from "../components/SoldBadge";
+import { isSold, setListingStatus } from "../firebase/listings";
+import { categoryLabel } from "../constants/listingCategories";
 
 const { width } = Dimensions.get("window");
 const IMAGE_WIDTH = width;
 
 export default function ListingDetailScreen({ route, navigation }: any) {
-  const { listing } = route.params;
+  // Parametre ilk değer; ilan belgesi canlı dinlenir (satıldı durumu, düzenleme anında yansır).
+  const [listing, setListing] = useState<any>(route.params.listing);
   const currentUid = auth.currentUser?.uid;
   const isOwner = currentUid === listing.uid;
+  const sold = isSold(listing);
+  const [statusSaving, setStatusSaving] = useState(false);
+  const leavingRef = useRef(false);
+
+  useEffect(() => {
+    if (!listing.id) return;
+    return onSnapshot(
+      doc(db, "listings", listing.id),
+      (snap) => {
+        if (snap.exists()) {
+          setListing({ id: snap.id, ...snap.data() });
+          return;
+        }
+        if (leavingRef.current) return;
+        leavingRef.current = true;
+        Alert.alert("İlan kaldırıldı", "Bu ilan artık yayında değil.");
+        navigation.goBack();
+      },
+      (error) => console.warn("[listing] dinlenemedi:", error?.code, error?.message)
+    );
+  }, [listing.id]);
 
 
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
@@ -68,10 +94,38 @@ export default function ListingDetailScreen({ route, navigation }: any) {
           style: "destructive",
           onPress: async () => {
             try {
+              leavingRef.current = true;
               await deleteDoc(doc(db, "listings", listing.id));
               navigation.goBack();
             } catch {
+              leavingRef.current = false;
               Alert.alert("Hata", "İlan silinemedi");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const onToggleSold = () => {
+    const next = sold ? "active" : "sold";
+    Alert.alert(
+      sold ? "Tekrar Satışa Çıkar" : "Satıldı Olarak İşaretle",
+      sold
+        ? "İlan yeniden Kampüs Market akışında herkese görünecek."
+        : "İlan Kampüs Market akışından kaldırılır ama silinmez. Sen akışta \"SATILDI\" rozetiyle görmeye devam edersin ve istersen tekrar satışa çıkarabilirsin.",
+      [
+        { text: "Vazgeç", style: "cancel" },
+        {
+          text: sold ? "Satışa Çıkar" : "Satıldı",
+          onPress: async () => {
+            setStatusSaving(true);
+            try {
+              await setListingStatus(listing.id, next);
+            } catch {
+              Alert.alert("Hata", "İlan durumu güncellenemedi");
+            } finally {
+              setStatusSaving(false);
             }
           },
         },
@@ -129,7 +183,7 @@ export default function ListingDetailScreen({ route, navigation }: any) {
           >
             {listing.images?.map((img: string, i: number) => (
               <View key={i} style={styles.imageWrapper}>
-                <Image source={{ uri: img }} style={styles.image} />
+                <Image source={{ uri: img }} style={[styles.image, sold && styles.soldImage]} />
                 <LinearGradient
                   colors={["transparent", "rgba(0,0,0,0.7)"]}
                   style={styles.imageGradient}
@@ -137,6 +191,13 @@ export default function ListingDetailScreen({ route, navigation }: any) {
               </View>
             ))}
           </ScrollView>
+
+          {/* Satıldı şeridi */}
+          {sold && (
+            <View style={styles.soldRibbon} pointerEvents="none">
+              <Text style={styles.soldRibbonText}>SATILDI</Text>
+            </View>
+          )}
 
           {/* Image Counter */}
           {listing.images?.length > 1 && (
@@ -197,15 +258,20 @@ export default function ListingDetailScreen({ route, navigation }: any) {
           {/* Title */}
           <View style={styles.titleContainer}>
             <Text style={styles.shortText}>{listing.shortText}</Text>
-            <View style={styles.categoryBadge}>
-              <LinearGradient
-                colors={["#f59e0b", "#f97316"]}
-                style={styles.categoryGradient}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 0 }}
-              >
-                <Text style={styles.categoryText}>İLAN</Text>
-              </LinearGradient>
+            <View style={styles.badgeColumn}>
+              {sold && <SoldBadge />}
+              <View style={styles.categoryBadge}>
+                <LinearGradient
+                  colors={["#f59e0b", "#f97316"]}
+                  style={styles.categoryGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                >
+                  <Text style={styles.categoryText}>
+                    {(categoryLabel(listing.category) ?? "İlan").toLocaleUpperCase("tr")}
+                  </Text>
+                </LinearGradient>
+              </View>
             </View>
           </View>
 
@@ -240,8 +306,37 @@ export default function ListingDetailScreen({ route, navigation }: any) {
               </TouchableOpacity>
             )}
 
+            {!isOwner && sold && (
+              <View style={styles.soldNote}>
+                <Ionicons name="information-circle-outline" size={18} color="#b91c1c" />
+                <Text style={styles.soldNoteText}>Bu ürün satıldı.</Text>
+              </View>
+            )}
+
             {isOwner && (
               <>
+                <TouchableOpacity
+                  style={[styles.soldButton, sold && styles.reactivateButton]}
+                  onPress={onToggleSold}
+                  disabled={statusSaving}
+                  activeOpacity={0.8}
+                >
+                  <View style={styles.editContent}>
+                    {statusSaving ? (
+                      <ActivityIndicator color={sold ? "#059669" : "#fff"} />
+                    ) : (
+                      <Ionicons
+                        name={sold ? "refresh-outline" : "checkmark-done-outline"}
+                        size={20}
+                        color={sold ? "#059669" : "#fff"}
+                      />
+                    )}
+                    <Text style={[styles.soldButtonText, sold && styles.reactivateText]}>
+                      {sold ? "Tekrar Satışa Çıkar" : "Satıldı Olarak İşaretle"}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
                 <TouchableOpacity
                   style={styles.editButton}
                   onPress={() =>
@@ -475,6 +570,71 @@ const styles = StyleSheet.create({
   categoryBadge: {
     borderRadius: 10,
     overflow: "hidden",
+  },
+
+  badgeColumn: {
+    alignItems: "flex-end",
+    gap: 6,
+  },
+
+  soldImage: {
+    opacity: 0.6,
+  },
+
+  soldRibbon: {
+    position: "absolute",
+    top: "42%",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    paddingVertical: 10,
+    backgroundColor: "rgba(220, 38, 38, 0.9)",
+  },
+
+  soldRibbonText: {
+    color: "#fff",
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: 4,
+  },
+
+  soldNote: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#fef2f2",
+    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+
+  soldNoteText: {
+    color: "#b91c1c",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+
+  soldButton: {
+    backgroundColor: "#dc2626",
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: "#dc2626",
+    overflow: "hidden",
+  },
+
+  reactivateButton: {
+    backgroundColor: "#fff",
+    borderColor: "#10b981",
+  },
+
+  soldButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+
+  reactivateText: {
+    color: "#059669",
   },
 
   categoryGradient: {

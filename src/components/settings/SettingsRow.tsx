@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -35,6 +35,8 @@ type RowProps = {
   loading?: boolean;
   onPress?: () => void;
   isLast?: boolean;
+  /** Verilirse satırın sağında açma/kapama anahtarı gösterilir (onPress yerine). */
+  toggle?: { value: boolean; onValueChange: (value: boolean) => void; disabled?: boolean };
 };
 
 /** İkon + başlık + (açıklama / değer / rozet) + › satırı. */
@@ -48,6 +50,7 @@ export function SettingsRow({
   loading = false,
   onPress,
   isLast = false,
+  toggle,
 }: RowProps) {
   const color = destructive ? "#ef4444" : "#667eea";
 
@@ -68,7 +71,16 @@ export function SettingsRow({
         {!!subtitle && <Text style={styles.subtitle}>{subtitle}</Text>}
       </View>
 
-      {loading ? (
+      {toggle ? (
+        <Switch
+          value={toggle.value}
+          onValueChange={toggle.onValueChange}
+          disabled={toggle.disabled}
+          trackColor={{ true: "#667eea", false: "#e2e8f0" }}
+          thumbColor="#fff"
+          accessibilityLabel={label}
+        />
+      ) : loading ? (
         <ActivityIndicator size="small" color={color} />
       ) : (
         <>

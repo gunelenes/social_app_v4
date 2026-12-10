@@ -40,6 +40,8 @@ import {
 } from "firebase/storage";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import CategoryPicker from "../components/CategoryPicker";
+import type { ListingCategory } from "../constants/listingCategories";
 
 
 const { width } = Dimensions.get("window");
@@ -51,6 +53,7 @@ export default function CreateListingScreen({ navigation }: any) {
   const [shortText, setShortText] = useState("");
   const [longText, setLongText] = useState("");
   const [images, setImages] = useState<string[]>([]);
+  const [category, setCategory] = useState<ListingCategory | null>(null);
   const [loading, setLoading] = useState(false);
 
   useLayoutEffect(() => {
@@ -150,6 +153,11 @@ export default function CreateListingScreen({ navigation }: any) {
       return;
     }
 
+    if (!category) {
+      Alert.alert("Uyarı", "Lütfen bir kategori seçin");
+      return;
+    }
+
     if (images.length === 0) {
       Alert.alert("Uyarı", "En az 1 fotoğraf eklemelisiniz");
       return;
@@ -176,6 +184,8 @@ export default function CreateListingScreen({ navigation }: any) {
         shortText: shortText.trim(),
         longText: longText.trim(),
         images: imageUrls,
+        category,
+        status: "active",
         email_domain: emailDomain(auth.currentUser?.email),
         createdAt: serverTimestamp(),
       });
@@ -311,6 +321,14 @@ export default function CreateListingScreen({ navigation }: any) {
                 </Text>
               </View>
             )}
+          </View>
+
+          {/* Category */}
+          <View style={styles.section}>
+            <View style={styles.labelRow}>
+              <Text style={styles.label}>Kategori *</Text>
+            </View>
+            <CategoryPicker value={category} onChange={setCategory} />
           </View>
 
           {/* Title Input */}

@@ -25,6 +25,8 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import CategoryPicker from "../components/CategoryPicker";
+import { LISTING_CATEGORIES, type ListingCategory } from "../constants/listingCategories";
 
 const { width } = Dimensions.get("window");
 const IMAGE_SIZE = (width - 48) / 3;
@@ -36,6 +38,10 @@ export default function EditListingScreen({ route, navigation }: any) {
   const [shortText, setShortText] = useState(listing.shortText);
   const [longText, setLongText] = useState(listing.longText);
   const [images, setImages] = useState<string[]>(listing.images || []);
+  // Eski ilanlarda kategori yok: sahibi düzenlerken seçer.
+  const [category, setCategory] = useState<ListingCategory | null>(
+    LISTING_CATEGORIES.some((c) => c.key === listing.category) ? listing.category : null
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   // Bu ekranda yeni yüklenen görseller: download URL → Storage path (moderasyon için)
@@ -77,7 +83,7 @@ export default function EditListingScreen({ route, navigation }: any) {
         </TouchableOpacity>
       ),
     });
-  }, [shortText, longText, images]);
+  }, [shortText, longText, images, category]);
 
   const pickImage = async () => {
     if (images.length >= MAX_IMAGES) {
@@ -146,6 +152,11 @@ export default function EditListingScreen({ route, navigation }: any) {
       return;
     }
 
+    if (!category) {
+      Alert.alert("Uyarı", "Lütfen bir kategori seçin");
+      return;
+    }
+
     if (images.length === 0) {
       Alert.alert("Uyarı", "En az 1 fotoğraf eklemelisiniz");
       return;
@@ -164,6 +175,7 @@ export default function EditListingScreen({ route, navigation }: any) {
         shortText: shortText.trim(),
         longText: longText.trim(),
         images: images,
+        category,
       });
 
       if (review.inReview) {
@@ -195,6 +207,7 @@ export default function EditListingScreen({ route, navigation }: any) {
     return (
       shortText.trim() !== listing.shortText ||
       longText.trim() !== listing.longText ||
+      category !== (listing.category ?? null) ||
       imagesChanged
     );
   };
@@ -303,6 +316,14 @@ export default function EditListingScreen({ route, navigation }: any) {
                 • Kaliteli ve net fotoğraflar kullanın
               </Text>
             </View>
+          </View>
+
+          {/* Category */}
+          <View style={styles.inputContainer}>
+            <View style={styles.labelRow}>
+              <Text style={styles.label}>Kategori *</Text>
+            </View>
+            <CategoryPicker value={category} onChange={setCategory} />
           </View>
 
           {/* Short Text Input */}

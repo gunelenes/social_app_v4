@@ -7,6 +7,7 @@ import {
   arrayRemove,
   arrayUnion,
   doc,
+  onSnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -15,9 +16,11 @@ import { db } from "../firebase/firebaseConfig";
 import { navigationRef } from "../navigation/navigationRef";
 
 /*
- * DM push bildirimleri (istemci tarafı).
+ * Push bildirimleri (istemci tarafı): DM, gönderiye yorum, ankete oy.
  * - Token: users/{uid}/private/push → expoPushTokens (yalnızca sahibi okur)
- * - Gönderim: functions/src/notifications.ts → onDirectMessageCreated
+ * - Tercihler: aynı belgede notification_prefs { comments, polls } (yoksa açık)
+ * - Gönderim: functions/src/notifications.ts → onDirectMessageCreated,
+ *   functions/src/socialNotifications.ts → yorum / anket bildirimleri
  * - Not: Android'de Expo Go push desteklemez; development build gerekir.
  */
 
@@ -54,6 +57,11 @@ async function getToken(): Promise<string | null> {
     await Notifications.setNotificationChannelAsync("messages", {
       name: "Mesajlar",
       importance: Notifications.AndroidImportance.HIGH,
+      sound: "default",
+    });
+    await Notifications.setNotificationChannelAsync("social", {
+      name: "Yorumlar ve anketler",
+      importance: Notifications.AndroidImportance.DEFAULT,
       sound: "default",
     });
   }
@@ -105,22 +113,58 @@ export function usePushRegistration(uid: string | undefined) {
   }, [uid]);
 }
 
-/* ---------- Bildirime dokununca sohbeti aç ---------- */
+/* ---------- Bildirim tercihleri (Ayarlar) ---------- */
+
+export type NotificationPrefs = { comments: boolean; polls: boolean };
+
+/** Tercihleri canlı dinler; alan yoksa ikisi de açık sayılır (sunucu da böyle yorumlar). */
+export function subscribeNotificationPrefs(
+  uid: string,
+  callback: (prefs: NotificationPrefs) => void
+) {
+  return onSnapshot(
+    pushRef(uid),
+    (snap) => {
+      const p = snap.get("notification_prefs") ?? {};
+      callback({ comments: p.comments !== false, polls: p.polls !== false });
+    },
+    () => callback({ comments: true, polls: true })
+  );
+}
+
+export async function setNotificationPref(uid: string, key: keyof NotificationPrefs, value: boolean) {
+  await setDoc(pushRef(uid), { notification_prefs: { [key]: value } }, { merge: true });
+}
+
+/* ---------- Bildirime dokununca ilgili ekranı aç ---------- */
 
 function openFromResponse(response: Notifications.NotificationResponse | null): boolean {
   const data = response?.notification.request.content.data as Record<string, unknown> | undefined;
-  if (data?.type !== "dm" || typeof data.chatId !== "string") return false;
+  if (!data) return false;
   if (!navigationRef.isReady()) return false;
   if (!navigationRef.getRootState()?.routeNames?.includes("Root")) return false;
 
-  navigationRef.navigate("Root", {
-    screen: "Chat",
-    params: {
-      chatId: data.chatId,
-      otherUserId: data.otherUserId,
-      otherUsername: data.otherUsername,
-    },
-  });
+  if (data.type === "dm" && typeof data.chatId === "string") {
+    navigationRef.navigate("Root", {
+      screen: "Chat",
+      params: {
+        chatId: data.chatId,
+        otherUserId: data.otherUserId,
+        otherUsername: data.otherUsername,
+      },
+    });
+  } else if (
+    (data.type === "comment" || data.type === "poll_vote") &&
+    (data.collection === "posts" || data.collection === "faculty_posts") &&
+    typeof data.postId === "string"
+  ) {
+    navigationRef.navigate("Root", {
+      screen: "PostDetail",
+      params: { collection: data.collection, postId: data.postId },
+    });
+  } else {
+    return false;
+  }
   Notifications.clearLastNotificationResponse();
   return true;
 }

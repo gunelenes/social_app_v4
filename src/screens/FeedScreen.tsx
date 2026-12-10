@@ -18,6 +18,7 @@ import { auth, db } from "../firebase/firebaseConfig";
 import { collection, onSnapshot, query, orderBy, limit } from "firebase/firestore";
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
+import { confirmDeletePost } from "../firebase/postActions";
 import { useSafety } from "../context/SafetyContext";
 import { isHiddenByModeration, isSensitive, sensitiveReason } from "../firebase/moderation";
 import { useSectionDomains } from "../context/AccessContext";
@@ -205,7 +206,16 @@ export default function FeedScreen({ navigation }: any) {
                   <Text style={styles.timestamp}>{formatTimestamp(item.created_date)}</Text>
                 </View>
               </TouchableOpacity>
-              {!isMyPost && (
+              {isMyPost ? (
+                <TouchableOpacity
+                  style={styles.moreButton}
+                  onPress={() => confirmDeletePost("posts", item.id)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityLabel="Paylaşımı sil"
+                >
+                  <Ionicons name="trash-outline" size={19} color="#94a3b8" />
+                </TouchableOpacity>
+              ) : (
                 <TouchableOpacity
                   style={styles.moreButton}
                   onPress={() => openPostOptions(item)}

@@ -8,8 +8,6 @@ import {
   deleteDoc,
   doc,
   getDoc, // Kullanıcı verisini çekmek için eklendi
-  updateDoc,
-  increment,
 } from "firebase/firestore";
 import { db, auth } from "./firebaseConfig";
 import { assertContentAllowed } from "./moderation";
@@ -44,16 +42,16 @@ export const createComment = async (
     created_date: serverTimestamp(),
   });
 
-  // 🔢 COUNT +1
-  await updateDoc(doc(db, "posts", postId), {
-    comment_count: increment(1),
-  });
-
+  // comment_count sunucuda tutulur: functions/src/postCleanup.ts → syncPostCommentCount
   return review;
 };
 
 /* ========== DELETE COMMENT ========== */
 
+/**
+ * Yorumu siler. Yorumu yazan kişi veya gönderinin sahibi silebilir (kural denetler).
+ * comment_count sunucuda düşürülür.
+ */
 export const deleteComment = async (
   postId: string,
   commentId: string
@@ -61,11 +59,12 @@ export const deleteComment = async (
   await deleteDoc(
     doc(db, "posts", postId, "comments", commentId)
   );
+};
 
-  // 🔢 COUNT -1
-  await updateDoc(doc(db, "posts", postId), {
-    comment_count: increment(-1),
-  });
+/** Gönderinin sahibinin uid'si (gönderi yoksa null). */
+export const getPostOwnerId = async (postId: string): Promise<string | null> => {
+  const snap = await getDoc(doc(db, "posts", postId));
+  return snap.exists() ? (snap.data().user_id ?? null) : null;
 };
 
 /* ========== SUBSCRIBE COMMENTS ========== */

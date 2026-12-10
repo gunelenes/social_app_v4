@@ -18,10 +18,11 @@ import { auth, db } from "../firebase/firebaseConfig";
 import { doc, getDoc, collection, onSnapshot, query, orderBy, limit } from "firebase/firestore";
 import {
   subscribeFacultyFeedPosts,
-  voteFacultyPoll,
+  voteFacultyPollOnce,
 } from "../firebase/facultyPosts";
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
+import { confirmDeletePost } from "../firebase/postActions";
 import FavoriteButton from "../components/FavoriteButton";
 import ReactionBar from "../components/ReactionBar";
 import { summarizeReactions } from "../firebase/reactions";
@@ -256,7 +257,16 @@ export default function FacultyFeedScreen({ navigation }: any) {
                 color="#94a3b8"
                 style={styles.favoriteButton}
               />
-              {!isMyPost && (
+              {isMyPost ? (
+                <TouchableOpacity
+                  style={styles.moreButton}
+                  onPress={() => confirmDeletePost("faculty_posts", item.id)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityLabel="Paylaşımı sil"
+                >
+                  <Ionicons name="trash-outline" size={19} color="#94a3b8" />
+                </TouchableOpacity>
+              ) : (
                 <TouchableOpacity
                   style={styles.moreButton}
                   onPress={() => openPostOptions(item)}
@@ -337,7 +347,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
                           disabled={pollEnded}
                           onPress={async () => {
                             try {
-                              await voteFacultyPoll(item.id, index, auth.currentUser!.uid);
+                              await voteFacultyPollOnce(item.id, index, auth.currentUser!.uid);
                             } catch (e: any) {
                               Alert.alert("Uyarı", e.message || "Oy kullanılamadı");
                             }

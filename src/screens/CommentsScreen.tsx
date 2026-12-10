@@ -17,6 +17,7 @@ import {
   createComment,
   subscribePostComments,
   deleteComment,
+  getPostOwnerId,
 } from "../firebase/comments";
 import { auth } from "../firebase/firebaseConfig";
 import { Ionicons } from "@expo/vector-icons";
@@ -66,6 +67,13 @@ export default function CommentsModal({ route, navigation }: any) {
     return unsub;
   }, [postId]);
 
+  // Gönderinin sahibi kendi gönderisindeki her yorumu silebilir.
+  const [postOwnerId, setPostOwnerId] = useState<string | null>(null);
+  useEffect(() => {
+    getPostOwnerId(postId).then(setPostOwnerId).catch(() => setPostOwnerId(null));
+  }, [postId]);
+  const isPostOwner = !!postOwnerId && postOwnerId === auth.currentUser?.uid;
+
   const sendComment = async () => {
     if (!text.trim()) return;
 
@@ -90,15 +98,22 @@ export default function CommentsModal({ route, navigation }: any) {
     }
   };
 
-  const handleDelete = (commentId: string) => {
-    Alert.alert("Yorumu sil", "Bu yorumu silmek istiyor musun?", [
-      { text: "İptal", style: "cancel" },
-      {
-        text: "Sil",
-        style: "destructive",
-        onPress: () => deleteComment(postId, commentId),
-      },
-    ]);
+  const handleDelete = (commentId: string, isMine: boolean) => {
+    Alert.alert(
+      "Yorumu sil",
+      isMine ? "Bu yorumu silmek istiyor musun?" : "Bu yorum gönderinden kaldırılsın mı?",
+      [
+        { text: "İptal", style: "cancel" },
+        {
+          text: "Sil",
+          style: "destructive",
+          onPress: () =>
+            deleteComment(postId, commentId).catch(() =>
+              Alert.alert("Hata", "Yorum silinemedi. Tekrar dene.")
+            ),
+        },
+      ]
+    );
   };
 
   const formatDate = (timestamp: any) => {
@@ -187,9 +202,10 @@ export default function CommentsModal({ route, navigation }: any) {
                         </Text>
                       </View>
 
-                      {isOwner && (
+                      {(isOwner || isPostOwner) && (
                         <TouchableOpacity
-                          onPress={() => handleDelete(item.id)}
+                          onPress={() => handleDelete(item.id, isOwner)}
+                          accessibilityLabel="Yorumu sil"
                           style={styles.deleteButton}
                           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                         >

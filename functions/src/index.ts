@@ -15,3 +15,15 @@ export {
 } from "./triggers.js";
 export { onDirectMessageCreated } from "./notifications.js";
 export { setFullName, applyNameChangeRequest } from "./profileName.js";
+export {
+  notifyPostComment,
+  notifyFacultyPostComment,
+  notifyPostPollVote,
+  notifyFacultyPollVote,
+} from "./socialNotifications.js";
+export {
+  syncPostCommentCount,
+  syncFacultyPostCommentCount,
+  cleanupDeletedPost,
+  cleanupDeletedFacultyPost,
+} from "./postCleanup.js";

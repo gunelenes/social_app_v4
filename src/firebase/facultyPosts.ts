@@ -15,55 +15,6 @@ import { auth, db } from "./firebaseConfig";
 import { assertContentAllowed, discardUploads, isContentBlocked } from "./moderation";
 import { emailDomain, subscribeScoped } from "./access";
 
-export const voteFacultyPoll = async (
-  postId: string,
-  optionIndex: number,
-  userId: string
-) => {
-  const postRef = doc(db, "faculty_posts", postId);
-  const votesRef = collection(db, "faculty_posts", postId, "votes");
-
-  await runTransaction(db, async (tx) => {
-    const postSnap = await tx.get(postRef);
-    if (!postSnap.exists()) throw new Error("Post yok");
-
-    const post = postSnap.data();
-
-    // ⏳ Süre kontrolü
-    if (post.poll_end_at && post.poll_end_at.toMillis() < Date.now()) {
-      throw new Error("Anket sona erdi");
-    }
-
-    // Kullanıcının önceki oyu var mı?
-    const q = query(votesRef, where("user_id", "==", userId));
-    const prevVotes = await getDocs(q);
-
-    // Önceki oy varsa geri al
-    prevVotes.forEach((docSnap) => {
-      const prev = docSnap.data();
-      const prevIndex = prev.option_index;
-
-      tx.update(postRef, {
-        [`poll_options.${prevIndex}.votes`]:
-          post.poll_options[prevIndex].votes - 1,
-      });
-
-      tx.delete(docSnap.ref);
-    });
-
-    // Yeni oy ekle
-    tx.update(postRef, {
-      [`poll_options.${optionIndex}.votes`]:
-        post.poll_options[optionIndex].votes + 1,
-    });
-
-    tx.set(doc(votesRef), {
-      user_id: userId,
-      option_index: optionIndex,
-    });
-  });
-};
-
 /* =====================================================
    📝 FAKÜLTE POSTU OLUŞTURMA
 ===================================================== */
@@ -133,11 +84,22 @@ export const voteFacultyPollOnce = async (
   const voteRef = doc(db, "faculty_posts", postId, "votes", userId);
 
   await runTransaction(db, async (tx) => {
-    const voteSnap = await tx.get(voteRef);
+    const [voteSnap, postSnap] = await Promise.all([tx.get(voteRef), tx.get(postRef)]);
 
     // ❌ Daha önce oy vermiş mi?
     if (voteSnap.exists()) {
       throw new Error("Bu ankete zaten oy verdiniz");
+    }
+
+    if (!postSnap.exists()) throw new Error("Paylaşım bulunamadı");
+    const post = postSnap.data();
+
+    // ⏳ Süre ve seçenek kontrolü
+    if (post.poll_end_at && post.poll_end_at.toMillis() < Date.now()) {
+      throw new Error("Anket sona erdi");
+    }
+    if (!Array.isArray(post.poll_options) || !post.poll_options[optionIndex]) {
+      throw new Error("Geçersiz seçenek");
     }
 
     // 🗳️ Oy kaydı (KULLANICI = 1 DOC)
@@ -152,6 +114,18 @@ export const voteFacultyPollOnce = async (
     });
   });
 };
+
+/** Kullanıcının bu ankete verdiği oyu canlı dinler (oy yoksa null). */
+export const subscribeMyFacultyPollVote = (
+  postId: string,
+  userId: string,
+  callback: (optionIndex: number | null) => void
+) =>
+  onSnapshot(
+    doc(db, "faculty_posts", postId, "votes", userId),
+    (snap) => callback(snap.exists() ? (snap.data().option_index ?? null) : null),
+    () => callback(null)
+  );
 
 /* =====================================================
    📥 KULLANICININ OYUNU OKUMA (UI için)

@@ -1,10 +1,15 @@
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Alert, Linking, ScrollView, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { auth } from "../firebase/firebaseConfig";
 import { describeAccountError, logout, sendMyPasswordReset } from "../firebase/account";
 import { useSafety } from "../context/SafetyContext";
 import { SettingsRow, SettingsSection } from "../components/settings/SettingsRow";
+import {
+  setNotificationPref,
+  subscribeNotificationPrefs,
+  type NotificationPrefs,
+} from "../notifications/push";
 import {
   APP_VERSION,
   COMMUNITY_GUIDELINES,
@@ -15,6 +20,24 @@ export default function SettingsScreen({ navigation }: any) {
   const { blockedList, mutedList, hiddenList } = useSafety();
   const [sendingReset, setSendingReset] = useState(false);
   const email = auth.currentUser?.email ?? "";
+  const uid = auth.currentUser?.uid;
+  const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
+
+  useEffect(() => {
+    if (!uid) return;
+    return subscribeNotificationPrefs(uid, setPrefs);
+  }, [uid]);
+
+  const togglePref = (key: keyof NotificationPrefs) => async (value: boolean) => {
+    if (!uid) return;
+    setPrefs((p) => (p ? { ...p, [key]: value } : p)); // anında yansıt; snapshot doğrular
+    try {
+      await setNotificationPref(uid, key, value);
+    } catch {
+      setPrefs((p) => (p ? { ...p, [key]: !value } : p));
+      Alert.alert("Kaydedilemedi", "Bildirim tercihi güncellenemedi. Tekrar dene.");
+    }
+  };
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -107,6 +130,33 @@ export default function SettingsScreen({ navigation }: any) {
             label="Taleplerim"
             subtitle="E-posta veya şifre değişikliği talep et"
             onPress={() => navigation.navigate("AccountRequests")}
+            isLast
+          />
+        </SettingsSection>
+
+        <SettingsSection
+          title="Bildirimler"
+          footer="Sessize aldığın veya engellediğin kişilerden bu bildirimler hiç gelmez."
+        >
+          <SettingsRow
+            icon="chatbubble-outline"
+            label="Yorum bildirimleri"
+            subtitle="Paylaşımına yorum yapıldığında"
+            toggle={{
+              value: prefs?.comments ?? true,
+              onValueChange: togglePref("comments"),
+              disabled: !prefs,
+            }}
+          />
+          <SettingsRow
+            icon="bar-chart-outline"
+            label="Anket bildirimleri"
+            subtitle="Anketine oy verildiğinde"
+            toggle={{
+              value: prefs?.polls ?? true,
+              onValueChange: togglePref("polls"),
+              disabled: !prefs,
+            }}
             isLast
           />
         </SettingsSection>

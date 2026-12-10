@@ -8,6 +8,8 @@ import { useFavoritePreviews } from "../hooks/useFavoritePreviews";
 import { isHiddenByModeration } from "../firebase/moderation";
 import FavoriteButton from "../components/FavoriteButton";
 import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
+import SoldBadge from "../components/SoldBadge";
+import { isSold } from "../firebase/listings";
 
 /** Market Favorilerim: favorilere eklenen ilanlar. */
 export default function FavoriteListingsScreen({ navigation }: any) {
@@ -92,7 +94,10 @@ export default function FavoriteListingsScreen({ navigation }: any) {
                 <Text style={styles.title} numberOfLines={2}>
                   {p ? p.shortText || "İlan" : "Yükleniyor..."}
                 </Text>
-                {!!p?.username && <Text style={styles.meta}>@{p.username}</Text>}
+                <View style={styles.metaRow}>
+                  {!!p?.username && <Text style={styles.meta}>@{p.username}</Text>}
+                  {isSold(p) && <SoldBadge size="sm" />}
+                </View>
               </View>
               <FavoriteButton kind="market" id={item.id} />
             </TouchableOpacity>
@@ -128,5 +133,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: { fontSize: 14, fontWeight: "700", color: "#1e293b" },
-  meta: { fontSize: 12, color: "#94a3b8", marginTop: 4 },
+  metaRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
+  meta: { fontSize: 12, color: "#94a3b8" },
 });

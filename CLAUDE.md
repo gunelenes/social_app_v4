@@ -45,6 +45,8 @@ Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 | `public_requests` (giriş ekranı talepleri, oturumsuz) | `contact_email` | `created_at` |
 | `app_config/access` (erişim ayarı, tek belge) | — | `updated_at` |
 
+`posts` ve `faculty_posts` belgelerindeki `comment_count` yalnızca sunucuda tutulur (`functions/src/postCleanup.ts`); kural istemcinin bu alanı yazmasını reddeder. Paylaşım silinince yorumlar, oylar ve sahibinin klasöründeki görsel/dosya `cleanupDeletedPost` ile temizlenir. Yorumu yazan veya gönderinin sahibi silebilir.
+
 `posts` ve `faculty_posts` belgelerindeki `reactions` haritası (`{ uid: "love" | "haha" | "fire" | "clap" | "sad" }`) hızlı emoji tepkilerini tutar. `src/firebase/reactions.ts` yazar, sayılar istemcide hesaplanır. Kural (`isOwnReactionChange`) herkesin yalnızca kendi anahtarını değiştirmesine izin verir.
 
 `feedback`, `account_requests` ve `public_requests` kayıtlarını `src/firebase/support.ts` yazar. Kayıt durumunu (`status`) sadece admin değiştirir.
@@ -93,6 +95,17 @@ firebase deploy --only functions
 - Bölge `functions/src/config.ts` → `REGION` sabitinde, uygulamadaki karşılığı `firebaseConfig.ts` → `FUNCTIONS_REGION`. İkisi aynı olmalı ve Firestore veritabanının konumuyla eşleşmeli.
 - Gizli anahtar `GEMINI_API_KEY` ile tanımlanır (`firebase functions:secrets:set`). Model adı `GEMINI_MODEL` parametresiyle verilir; varsayılanı `gemini-flash-lite-latest`.
 - `metro.config.js` kökteki `functions/` klasörünü paketleme dışında tutuyor. Engelleme kalıbı köke sabitli; `node_modules/@firebase/functions` etkilenmemeli.
+
+## Push bildirimleri
+
+- Token'lar ve tercihler `users/{uid}/private/push` belgesinde: `expoPushTokens`, `notification_prefs { comments, polls }` (alan yoksa açık). İstemci: `src/notifications/push.ts`.
+- DM: `functions/src/notifications.ts` → `onDirectMessageCreated` (Android kanalı `messages`).
+- Yorum / anket: `functions/src/socialNotifications.ts` (Android kanalı `social`). Kendi gönderisi, iki yönlü engel, sahibinin sessize aldığı kişi, incelemedeki gönderi ve kapalı tercih bildirim üretmez.
+  - Yorum bildirimi moderasyon yorumu görünür yaptığında gider (`allowed` / `sensitive` / `approved`); `sensitive` yorumun metni bildirimde gösterilmez.
+  - `posts` anketinde oy `voted_user_ids` dizisinde: yalnızca yazan kişinin (`authId`) kendi eklenmesi sayılır. `faculty_posts` anketinde oy `votes/{uid}` belgesi (`voteFacultyPollOnce`, tek oy, değiştirilemez).
+  - Spam sınırları `notification_throttle` koleksiyonunda (yalnızca Admin SDK): aynı kişinin aynı gönderiye yorumu 10 dakikada bir, anket gönderi başına saatte bir özet, alıcı başına saatte en fazla 20. Belgelerdeki `expires_at` için Console'da TTL politikası açılabilir.
+- Bildirime dokununca `data.type`'a göre `Chat` veya `PostDetail` (`{ collection, postId }`) açılır. Yeni bir bildirim türü eklenirse `openFromResponse`'u da güncelle.
+- Fakülte yorumları için uygulamada henüz yazma yolu ve moderasyon tetikleyicisi yok; eklenirse `moderateComment` o yolu da kapsamalı, yoksa bildirim hiç gitmez.
 
 ## Admin paneli (`admin-panel/`)
 
