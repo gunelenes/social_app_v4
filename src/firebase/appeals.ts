@@ -69,18 +69,52 @@ export async function dismissBlocked(notice: BlockedNotice) {
 
 /* ---------------- UYARI KUYRUĞU ---------------- */
 
-type Listener = (notice: BlockedNotice) => void;
-let listener: Listener | null = null;
+/*
+ * Uyarı, navigasyonda şeffaf bir ekran olarak açılır (BlockedNoticeScreen). React Native
+ * <Modal> uygulama kökünde dururken iOS'ta açık bir native modal ekranın (ör. PostModal)
+ * üzerinde gösterilemez; ekran olarak açılınca her zaman en üstte görünür.
+ * Uyarılar sırayla gösterilir; gösterecek yer hazır değilse (navigasyon yüklenmedi) bekler.
+ */
 
-/** BlockedNoticeHost kendini kaydeder. */
-export function setBlockedNoticeListener(fn: Listener | null) {
-  listener = fn;
+/** Uyarı ekranını açar; açamadıysa false döner (kuyrukta bekler). */
+type Presenter = (notice: BlockedNotice) => boolean;
+let presenter: Presenter | null = null;
+let queue: BlockedNotice[] = [];
+let showing = false;
+const seen = new Set<string>();
+
+function pump() {
+  if (showing || !presenter || queue.length === 0) return;
+  showing = presenter(queue[0]);
+}
+
+/** App.tsx kaydeder (giriş yapılmış ve navigasyon hazırken). */
+export function setBlockedNoticePresenter(fn: Presenter | null) {
+  presenter = fn;
+  if (!fn) {
+    // Çıkış yapıldı: bekleyen uyarılar bir sonraki oturuma taşınmaz.
+    queue = [];
+    showing = false;
+    seen.clear();
+    return;
+  }
+  pump();
 }
 
 /** Ekranlar engellenen paylaşım/yorum için uyarıyı bununla açar. */
 export function showBlockedNotice(notice: BlockedNotice) {
-  if (listener) listener(notice);
-  else void dismissBlocked(notice);
+  if (seen.has(notice.key)) return;
+  seen.add(notice.key);
+  queue.push(notice);
+  pump();
+}
+
+/** Uyarı ekranı kapanınca çağrılır; sıradaki uyarı (varsa) açılır. */
+export function finishBlockedNotice(key: string) {
+  queue = queue.filter((n) => n.key !== key);
+  showing = false;
+  // Kapanış animasyonu bitmeden yeni ekran açılmasın.
+  setTimeout(pump, 400);
 }
 
 /** Sunucunun engellediği ve kullanıcının henüz karar vermediği içerikler. */

@@ -30,6 +30,7 @@ import { usePushRegistration } from "../notifications/push";
 import { MyProfileProvider, useMyProfile } from "../context/MyProfileContext";
 import NameSetupScreen from "../screens/NameSetupScreen";
 import { LoadingState } from "../components/EmptyState";
+import BlockedNoticeScreen from "../screens/BlockedNoticeScreen";
 const Stack = createNativeStackNavigator();
 
 export default function RootNavigator() {
@@ -59,7 +60,8 @@ function AppStack() {
     <AccessProvider>
     <SafetyProvider>
     <FavoritesProvider>
-    <Stack.Navigator>
+    {/* Üstüne ekran açılan ekranlar (akış, Fakültem…) arka planda render etmez. */}
+    <Stack.Navigator screenOptions={{ freezeOnBlur: true }}>
     
     
       {/* ---------------- MAIN TABS ---------------- */}
@@ -76,6 +78,18 @@ function AppStack() {
         }}
       />
       <Stack.Screen name="FacultyCreatePost" component={FacultyCreatePostScreen} />
+      {/* Engellenen içerik uyarısı ("Bize Bildir"). Şeffaf modal: PostModal gibi açık
+          modal ekranların da üstünde görünür (src/firebase/appeals.ts açar). */}
+      <Stack.Screen
+        name="BlockedNotice"
+        component={BlockedNoticeScreen}
+        options={{
+          presentation: "transparentModal",
+          animation: "fade",
+          headerShown: false,
+          gestureEnabled: false,
+        }}
+      />
       {/* ---------------- MODALS ---------------- */}
       <Stack.Screen
         name="PostModal"

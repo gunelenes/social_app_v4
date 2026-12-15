@@ -63,7 +63,7 @@ export default function App() {
         )}
       </Stack.Navigator>
       {/* Engellenen paylaşım/yorum için "Bize Bildir" uyarısı */}
-      {user && <BlockedNoticeHost uid={user.uid} />}
+      {user && <BlockedNoticeHost uid={user.uid} navReady={navReady} />}
     </NavigationContainer>
   );
 }
