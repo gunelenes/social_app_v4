@@ -18,10 +18,11 @@ import { createPost } from "../firebase/posts";
 import { useMyProfile } from "../context/MyProfileContext";
 import {
   isContentBlocked,
-  showBlockedAlert,
+  blockedNoticeFrom,
   showInReviewAlert,
   showSensitiveAlert,
 } from "../firebase/moderation";
+import { showBlockedNotice } from "../firebase/appeals";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -154,7 +155,7 @@ export default function PostModalScreen({ navigation }: any) {
       }
     } catch (err: any) {
       if (isContentBlocked(err)) {
-        showBlockedAlert(err);
+        showBlockedNotice(blockedNoticeFrom(err));
         return;
       }
       console.log("POST ERROR:", err);

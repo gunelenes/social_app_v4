@@ -1,5 +1,5 @@
 import "server-only";
-import { Timestamp, type Query } from "firebase-admin/firestore";
+import { FieldValue, Timestamp, type Query } from "firebase-admin/firestore";
 import type { UserRecord } from "firebase-admin/auth";
 import { requireAdmin } from "./auth";
 import { adminAuth, adminDb } from "./firebaseAdmin";
@@ -15,6 +15,7 @@ import { dayKey, toDate } from "./format";
  *   faculty_posts  → user_id, created_at, faculty
  *   listings       → uid, createdAt
  *   feedback       → user_id, email, type, category, message, status, created_at
+ *   moderation_appeals → user_id, type, collection, status, created_at
  */
 
 export const FACULTIES = [
@@ -537,5 +538,170 @@ export async function setAccountRequestStatus(
     admin_note: adminNote || null,
     handled_by: adminUid,
     updated_at: Timestamp.now(),
+  });
+}
+
+/* ========== ENGELLENEN İÇERİKLER (İTİRAZLAR) ========== */
+
+/*
+ * moderation_appeals: AI moderasyonunun engellediği ve sahibinin "Bize Bildir" dediği
+ * paylaşım/yorumlar (functions/src/appeals.ts yazar).
+ *   type: "post" | "comment", collection: "posts" | "faculty_posts" | "comments",
+ *   post_id (yorumda üst gönderi), user_id, user_snapshot, payload (yayınlanacak alanlar),
+ *   text, file_urls, ai_reason(s), user_note, status: "pending" | "approved", created_at
+ * "Onayla ve Yayınla" içeriği yazar; "Engeli Koru" itirazı siler (dosyaları ve kullanıcı
+ * bildirimini functions → onAppealWritten halleder).
+ */
+
+export type AppealType = "post" | "comment";
+export type AppealStatus = "pending" | "approved";
+
+export async function listAppeals({ type, status }: { type: AppealType; status: AppealStatus }) {
+  await requireAdmin();
+  const snap = await adminDb()
+    .collection("moderation_appeals")
+    .orderBy("created_at", "desc")
+    .limit(500)
+    .get();
+  const all = snap.docs.map((d) => {
+    const x = d.data();
+    const payload = (x.payload ?? {}) as Record<string, unknown>;
+    return {
+      id: d.id,
+      type: (x.type === "comment" ? "comment" : "post") as AppealType,
+      collection: String(x.collection ?? ""),
+      postId: (x.post_id as string | null) ?? null,
+      userId: String(x.user_id ?? ""),
+      snapshot: (x.user_snapshot ?? {}) as { username?: string; photo_url?: string },
+      text: String(x.text ?? ""),
+      imageUrl: typeof payload.image_url === "string" && payload.image_url ? payload.image_url : null,
+      fileName: typeof payload.file_name === "string" ? payload.file_name : "",
+      fileUrl: typeof payload.file_url === "string" ? payload.file_url : "",
+      faculty: typeof payload.faculty === "string" ? payload.faculty : "",
+      aiReason: String(x.ai_reason ?? ""),
+      aiReasons: (Array.isArray(x.ai_reasons) ? x.ai_reasons : []) as string[],
+      userNote: String(x.user_note ?? ""),
+      source: String(x.source ?? ""),
+      status: (x.status === "approved" ? "approved" : "pending") as AppealStatus,
+      createdAt: toDate(x.created_at),
+      reviewedAt: toDate(x.reviewed_at),
+      publishedPath: (x.published_path as string | null) ?? null,
+    };
+  });
+
+  const counts = {
+    post: all.filter((a) => a.type === "post" && a.status === "pending").length,
+    comment: all.filter((a) => a.type === "comment" && a.status === "pending").length,
+  };
+  const items = all.filter((a) => a.type === type && a.status === status);
+
+  // Güncel profil (kullanıcı adı değişmiş olabilir); yoksa itiraz anındaki kopya.
+  const uids = [...new Set(items.map((i) => i.userId).filter(Boolean))];
+  const profiles = new Map<string, { username: string; email: string; photoUrl: string | null }>();
+  if (uids.length) {
+    const refs = uids.map((u) => adminDb().collection("users").doc(u));
+    const docs = await adminDb().getAll(...refs, { fieldMask: ["username", "email", "photo_url"] });
+    docs.forEach((d) => {
+      if (d.exists) {
+        profiles.set(d.id, {
+          username: d.get("username") ?? "",
+          email: d.get("email") ?? "",
+          photoUrl: d.get("photo_url") ?? null,
+        });
+      }
+    });
+  }
+
+  return {
+    counts,
+    items: items.map((i) => {
+      const p = profiles.get(i.userId);
+      return {
+        ...i,
+        user: {
+          username: p?.username || i.snapshot.username || "",
+          email: p?.email ?? "",
+          photoUrl: p?.photoUrl ?? i.snapshot.photo_url ?? null,
+          deleted: !p,
+        },
+      };
+    }),
+  };
+}
+
+export type AppealResult = "ok" | "missing" | "already" | "parent-missing";
+
+/** "Onayla ve Yayınla": içeriği yazar, moderasyon tetikleyicisi onu tekrar denetlemez. */
+export async function approveAppeal(id: string, adminUid: string): Promise<AppealResult> {
+  await requireAdmin();
+  const db = adminDb();
+  const appealRef = db.collection("moderation_appeals").doc(id);
+
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(appealRef);
+    if (!snap.exists) return "missing";
+    const a = snap.data()!;
+    if (a.status !== "pending") return "already";
+
+    const collection = String(a.collection);
+    // Eski tarih ve istemci alanları atılır; tarih onay anı olur.
+    const { created_date, created_at, moderation: _m, ...payload } = (a.payload ?? {}) as Record<
+      string,
+      unknown
+    >;
+
+    let target;
+    if (collection === "comments") {
+      const parentRef = db.collection("posts").doc(String(a.post_id ?? ""));
+      const parent = await tx.get(parentRef);
+      if (!parent.exists) return "parent-missing";
+      target = parentRef.collection("comments").doc();
+    } else if (collection === "posts" || collection === "faculty_posts") {
+      target = db.collection(collection).doc();
+    } else {
+      return "missing";
+    }
+
+    const now = FieldValue.serverTimestamp();
+    tx.create(target, {
+      ...payload,
+      user_id: a.user_id,
+      ...(collection === "posts" ? { is_active: true } : {}),
+      ...(collection === "comments" ? {} : { comment_count: 0 }),
+      [collection === "faculty_posts" ? "created_at" : "created_date"]: now,
+      original_created_at: created_date ?? created_at ?? a.created_at ?? null,
+      // override: functions/src/triggers.ts bu belgeyi tekrar denetlemez.
+      moderation: {
+        status: "approved",
+        override: true,
+        reason: "",
+        reasons: [],
+        content_hash: "",
+        checked_at: now,
+        reviewed_by: adminUid,
+        appeal_id: id,
+      },
+    });
+    tx.update(appealRef, {
+      status: "approved",
+      reviewed_at: now,
+      reviewed_by: adminUid,
+      published_path: target.path,
+    });
+    return "ok";
+  });
+}
+
+/** "Engeli Koru": itiraz kaydı hemen silinir; dosyalar ve bildirim functions'ta. */
+export async function rejectAppeal(id: string): Promise<AppealResult> {
+  await requireAdmin();
+  const db = adminDb();
+  const ref = db.collection("moderation_appeals").doc(id);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return "missing";
+    if (snap.get("status") !== "pending") return "already";
+    tx.delete(ref);
+    return "ok";
   });
 }

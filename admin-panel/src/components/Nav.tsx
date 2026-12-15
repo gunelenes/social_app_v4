@@ -7,6 +7,7 @@ const LINKS = [
   { href: "/", label: "Genel bakış" },
   { href: "/users", label: "Kullanıcılar" },
   { href: "/feedback", label: "Öneri ve şikayetler" },
+  { href: "/moderation", label: "Engellenen İçerikler" },
   { href: "/requests", label: "Talepler" },
   { href: "/access", label: "Mail uzantıları" },
 ];

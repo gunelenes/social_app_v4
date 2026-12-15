@@ -2,6 +2,7 @@ import { Alert } from "react-native";
 import { httpsCallable } from "firebase/functions";
 import { deleteObject, ref } from "firebase/storage";
 import { auth, functions, storage } from "./firebaseConfig";
+import type { AppealDraft, BlockedNotice } from "./appeals";
 
 /*
  * Otomatik içerik moderasyonu (istemci tarafı).
@@ -11,7 +12,9 @@ import { auth, functions, storage } from "./firebaseConfig";
  *   sensitive → içerik yazılır, sunucu "hassas" işaretler (moderation.status = "sensitive");
  *               akışta başkalarına uyarı perdesiyle görünür
  *   review    → içerik yazılır ama sunucu onu gizler (moderation.status = "pending")
- *   block     → yüklenen dosyalar silinir, içerik yazılmaz
+ *   block     → içerik yazılmaz. Paylaşım/yorumda kullanıcıya "Bize Bildir" uyarısı çıkar
+ *               (src/firebase/appeals.ts); dosyalar kullanıcı karar verince silinir.
+ *               Diğer yüzeylerde (ilan, profil) dosyalar hemen silinir.
  *
  * Bu kontrol kullanıcıya anında geri bildirim içindir. Asıl güvence sunucudaki
  * Firestore tetikleyicileridir (functions/src/triggers.ts): uygulama atlatılsa
@@ -34,11 +37,25 @@ const ALLOW: ModerationResult = { verdict: "allow", reasons: [], message: "" };
 /** Engellenen içerik için fırlatılır; ekranlar `isContentBlocked` ile yakalar. */
 export class ContentBlockedError extends Error {
   code = "content-blocked";
-  constructor(message: string) {
+  /** Bildirilebilir içerikte yayınlanacak taslak (paylaşım, yorum) */
+  draft?: AppealDraft;
+  /** Henüz silinmemiş yüklemeler; "Kapat" denince silinir */
+  uploads: string[];
+  constructor(message: string, opts?: { draft?: AppealDraft; uploads?: string[] }) {
     super(message);
     this.name = "ContentBlockedError";
+    this.draft = opts?.draft;
+    this.uploads = opts?.uploads ?? [];
   }
 }
+
+/** Engellenen paylaşım/yorum hatasını "Bize Bildir" uyarısına çevirir. */
+export const blockedNoticeFrom = (e: ContentBlockedError): BlockedNotice => ({
+  key: `draft:${Date.now()}`,
+  kind: e.draft?.collection === "comments" ? "comment" : "post",
+  draft: e.draft,
+  uploads: e.uploads,
+});
 
 export const isContentBlocked = (e: any): e is ContentBlockedError =>
   e?.code === "content-blocked";
@@ -93,7 +110,9 @@ export async function discardUploads(paths: (string | undefined | null)[]) {
 }
 
 /**
- * Denetimi yapar; engellenirse dosyaları silip ContentBlockedError fırlatır.
+ * Denetimi yapar; engellenirse ContentBlockedError fırlatır. `appealDraft` verilmişse
+ * (paylaşım, yorum) dosyalar silinmez, hatayla birlikte döner: kullanıcı "Bize Bildir"
+ * diyebilir. Verilmemişse dosyalar hemen silinir.
  * İncelemeye alındıysa `inReview`, hassas işaretlendiyse `sensitive` true döner:
  * içerik yazılır, kullanıcıya bilgi verilmeli.
  */
@@ -101,12 +120,15 @@ export async function assertContentAllowed(input: {
   texts?: (string | undefined | null)[];
   imagePaths?: (string | undefined | null)[];
   surface?: ModerationSurface;
+  appealDraft?: AppealDraft;
 }): Promise<{ inReview: boolean; sensitive: boolean; message: string }> {
   const result = await checkContent(input);
   if (result.verdict === "block") {
-    await discardUploads(input.imagePaths ?? []);
+    const uploads = (input.imagePaths ?? []).filter((p): p is string => !!p);
+    if (!input.appealDraft) await discardUploads(uploads);
     throw new ContentBlockedError(
-      result.message || "İçeriğin topluluk kurallarına aykırı olduğu için yayınlanmadı."
+      result.message || "İçeriğin topluluk kurallarına aykırı olduğu için yayınlanmadı.",
+      input.appealDraft ? { draft: input.appealDraft, uploads } : undefined
     );
   }
   if (result.verdict === "sensitive") {

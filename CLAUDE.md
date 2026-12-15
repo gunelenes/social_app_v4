@@ -44,6 +44,8 @@ Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 | `account_requests` (hesap talepleri) | `user_id` | `created_at` |
 | `public_requests` (giriş ekranı talepleri, oturumsuz) | `contact_email` | `created_at` |
 | `app_config/access` (erişim ayarı, tek belge) | — | `updated_at` |
+| `blocked_contents` (karar bekleyen engel, yalnızca sunucu yazar) | `user_id` | `created_at` |
+| `moderation_appeals` ("Bize Bildir" itirazları, yalnızca sunucu/admin yazar) | `user_id` | `created_at` |
 
 `posts` ve `faculty_posts` belgelerindeki `comment_count` yalnızca sunucuda tutulur (`functions/src/postCleanup.ts`); kural istemcinin bu alanı yazmasını reddeder. Paylaşım silinince yorumlar, oylar ve sahibinin klasöründeki görsel/dosya `cleanupDeletedPost` ile temizlenir. Yorumu yazan veya gönderinin sahibi silebilir.
 
@@ -92,6 +94,11 @@ firebase deploy --only functions
   - `pending` olan içerik okuma tarafında `isHiddenByModeration` ile başkalarından gizlenir.
   - `posts` için ayrıca `is_active: false` yapılır.
 - `moderation_queue` (inceleme kuyruğu) ve `moderation_cache` koleksiyonlarına yalnızca Admin SDK erişir.
+- **Engel itirazı ("Bize Bildir", `functions/src/appeals.ts`):** paylaşım veya yorum engellenince kullanıcıya `BlockedNoticeHost` uyarısı çıkar (uygulama kökünde).
+  - Ön kontrolde engellenen taslak yazılmaz; yüklemeler silinmeden `ContentBlockedError.draft/uploads` ile döner. "Bize Bildir" taslağı `resolveBlockedContent` callable'ına gönderir; sunucu içeriği yeniden denetler, yalnızca `block` ise itiraz açar. "Kapat" yüklemeleri hemen siler.
+  - Tetikleyicide engellenen belge silinmeden önce `blocked_contents/{collection_postId[_commentId]}`'e kopyalanır, dosyaları silinmez (`cleanupDeletedPost` bu kayıt varken dosyalara dokunmaz). Uygulama bu koleksiyonu dinler; "Kapat" kaydı ve dosyaları hemen siler.
+  - Bekleme süresi ve zamanlanmış temizlik yok. Her içerik bir kez bildirilebilir (itiraz kimliği engel kaydına veya kullanıcı + içerik özetine bağlı).
+  - Admin "Onayla ve Yayınla" içeriği `moderation: { status: "approved", override: true }` ile yazar; tetikleyici `override` taşıyan belgeyi denetlemez. "Engeli Koru" itirazı siler; dosyaları ve kullanıcıya giden push'u `onAppealWritten` halleder (`data.type = "appeal"`).
 - Bölge `functions/src/config.ts` → `REGION` sabitinde, uygulamadaki karşılığı `firebaseConfig.ts` → `FUNCTIONS_REGION`. İkisi aynı olmalı ve Firestore veritabanının konumuyla eşleşmeli.
 - Gizli anahtar `GEMINI_API_KEY` ile tanımlanır (`firebase functions:secrets:set`). Model adı `GEMINI_MODEL` parametresiyle verilir; varsayılanı `gemini-flash-lite-latest`.
 - `metro.config.js` kökteki `functions/` klasörünü paketleme dışında tutuyor. Engelleme kalıbı köke sabitli; `node_modules/@firebase/functions` etkilenmemeli.
@@ -118,7 +125,7 @@ $env:FIREBASE_SERVICE_ACCOUNT = 'C:\yol\anahtar.json'; npm run dev
 node scripts/set-admin.mjs <eposta> <anahtar.json> [--remove]   # admin yetkisi ver/kaldır
 ```
 
-- Sayfalar: Genel bakış (KPI), Kullanıcılar (liste + detay), Öneri ve şikayetler, Talepler (giriş ekranı + hesap talepleri), Mail uzantıları. Mail gönderme bilerek yok.
+- Sayfalar: Genel bakış (KPI), Kullanıcılar (liste + detay), Öneri ve şikayetler, Engellenen İçerikler (Gönderiler / Yorumlar sekmeleri, `moderation_appeals`), Talepler (giriş ekranı + hesap talepleri), Mail uzantıları. Mail gönderme bilerek yok.
 - Giriş: Firebase e-posta/şifre girişi yapılır, `/api/session` token'daki `admin: true` yetkisini kontrol eder ve `__session` çerezini verir.
 - **Her veri fonksiyonu (`src/lib/data.ts`) ve Server Action önce `requireAdmin()` çağırmalı.** Next.js layout ile sayfayı paralel render eder, layout'taki kontrol tek başına veriyi korumaz.
 - `cacheComponents` kapalı; panelin tamamı dinamik.

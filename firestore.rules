@@ -32,6 +32,21 @@ service cloud.firestore {
     }
 
     /* =========================
+       🚫 ENGELLENEN İÇERİK VE İTİRAZLAR
+       Yazma yalnızca Cloud Functions (resolveBlockedContent) ve admin panelinde.
+       Sahibi kendi kaydını okuyabilir (uygulamadaki "Bize Bildir" uyarısı için).
+    ========================= */
+    match /blocked_contents/{id} {
+      allow read: if request.auth != null && resource.data.user_id == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /moderation_appeals/{id} {
+      allow read: if request.auth != null && resource.data.user_id == request.auth.uid;
+      allow write: if false;
+    }
+
+    /* =========================
        🔔 SOSYAL BİLDİRİM SPAM SINIRI (yorum / anket push sayaçları)
        (Sadece Cloud Functions erişebilir: functions/src/socialNotifications.ts)
     ========================= */

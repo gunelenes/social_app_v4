@@ -109,6 +109,15 @@ async function cleanup(
     logger.error("Paylaşım alt koleksiyonları silinemedi", { path: snap.ref.path, error: String(e) });
   }
 
+  // Moderasyon engelledi ve kullanıcı henüz karar vermedi ya da itiraz etti: dosyalar
+  // itiraz akışında (appeals.ts) silinir veya yayınlanan içerikte kullanılır.
+  const retainId = `${collection}_${event.params.postId}`;
+  const [blocked, appeal] = await Promise.all([
+    db.doc(`blocked_contents/${retainId}`).get(),
+    db.doc(`moderation_appeals/${retainId}`).get(),
+  ]);
+  if (blocked.exists || appeal.exists) return;
+
   const bucket = getStorage().bucket().name;
   const refs = [data.image_url, data.file_url]
     .map(storageRefFromUrl)

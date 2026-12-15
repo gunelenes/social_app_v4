@@ -154,7 +154,7 @@ function openFromResponse(response: Notifications.NotificationResponse | null): 
       },
     });
   } else if (
-    (data.type === "comment" || data.type === "poll_vote") &&
+    (data.type === "comment" || data.type === "poll_vote" || data.type === "appeal") &&
     (data.collection === "posts" || data.collection === "faculty_posts") &&
     typeof data.postId === "string"
   ) {

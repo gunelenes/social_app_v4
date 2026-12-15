@@ -11,6 +11,7 @@ import {
   onDocumentWritten,
   type FirestoreEvent,
 } from "firebase-functions/v2/firestore";
+import { saveBlockedContent, type AppealCollection } from "./appeals.js";
 import { GEMINI_API_KEY, GEMINI_MODEL } from "./config.js";
 import { contentHash, moderate, type ModerationOutcome } from "./moderation/moderate.js";
 import { storageRefFromUrl, type StorageRef } from "./moderation/paths.js";
@@ -35,6 +36,8 @@ import {
  * review/block durumunda moderation_queue'ya kayıt açılır (yalnızca Admin SDK okur).
  * sensitive içerik kuyruğa girmez; ilan ve profilde perde olmadığı için orada review gibi ele alınır.
  * Yorumlarda küfür/argo perdelenmez, policy.ts bunu doğrudan block yapar (yorum silinir).
+ * Paylaşım ve yorumda block: belge silinir, içerik blocked_contents'e kopyalanır ve sahibine
+ * tek seferlik "Bize Bildir" hakkı tanınır (appeals.ts).
  * Özel mesajlar (chats) bilerek denetlenmez: orada tetikleyici yok.
  */
 
@@ -125,18 +128,19 @@ async function deleteFiles(fileUrls: string[]) {
  * allow → işaretle, sensitive → perdeli göster, review → gizle, block → sil.
  */
 async function handleCreated(opts: {
-  collection: string;
+  collection: AppealCollection;
   surface: Surface;
   ref: DocumentReference;
   data: Record<string, any>;
   ownerId: string;
   ex: Extracted;
-  /** Silinirken birlikte silinecek dosyalar (görsel + ek dosya) */
-  filesToDelete?: string[];
   /** review durumunda ek alanlar (ör. posts için is_active:false) */
   hideFields?: Record<string, unknown>;
   afterDelete?: () => Promise<void>;
 }) {
+  // Admin itirazı onaylayıp yayınladı: tekrar denetleme. Bu alanı yalnızca Admin SDK
+  // yazabilir (kurallar istemcinin `moderation` alanıyla belge oluşturmasını reddeder).
+  if (opts.data.moderation?.override === true) return;
   const hash = contentHash(opts.ex.texts, opts.ex.imageUrls);
   if (opts.data.moderation?.content_hash === hash) return;
 
@@ -163,8 +167,19 @@ async function handleCreated(opts: {
     return;
   }
 
+  // Kullanıcı itiraz edebilsin diye içerik blocked_contents'e kopyalanır; dosyalar
+  // kullanıcı "Kapat" diyene ya da admin "Engeli Koru" diyene kadar silinmez (appeals.ts).
+  // cleanupDeletedPost da bu kayıt varken dosyalara dokunmaz.
+  await saveBlockedContent({
+    collection: opts.collection,
+    ref: opts.ref,
+    data: opts.data,
+    ownerId: opts.ownerId,
+    reasons: outcome.reasons,
+    reason: outcome.reason,
+    message: outcome.message,
+  });
   await opts.ref.delete();
-  await deleteFiles(opts.filesToDelete ?? opts.ex.imageUrls);
   if (opts.afterDelete) await opts.afterDelete();
   await enqueue({ ...opts, outcome, action: "deleted" });
   logger.info("[moderation] içerik silindi", { path: opts.ref.path, reasons: outcome.reasons });
@@ -188,7 +203,6 @@ export const moderatePost = onDocumentCreated({ ...OPTS, document: "posts/{postI
     data,
     ownerId: str(data.user_id),
     ex: { texts: postTexts(data), imageUrls: urls(data.image_url) },
-    filesToDelete: urls(data.image_url, data.file_url),
     hideFields: { is_active: false },
   });
 });
@@ -206,7 +220,6 @@ export const moderateFacultyPost = onDocumentCreated(
       data,
       ownerId: str(data.user_id),
       ex: { texts: postTexts(data), imageUrls: urls(data.image_url) },
-      filesToDelete: urls(data.image_url, data.file_url),
     });
   }
 );

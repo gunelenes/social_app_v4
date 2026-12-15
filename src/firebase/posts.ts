@@ -16,7 +16,7 @@ import {
   getDownloadURL,
 } from "firebase/storage";
 import { db, auth, storage } from "./firebaseConfig";
-import { assertContentAllowed, discardUploads, isContentBlocked } from "./moderation";
+import { assertContentAllowed, isContentBlocked } from "./moderation";
 import { emailDomain, subscribeScoped } from "./access";
 
 /* ================= TYPES ================= */
@@ -131,16 +131,29 @@ export const createPost = async (params: {
     }));
   }
 
-  // Otomatik moderasyon: engellenirse görsel silinir ve ContentBlockedError fırlar.
+  // Otomatik moderasyon: engellenirse ContentBlockedError fırlar. Yüklemeler hatayla döner;
+  // kullanıcı "Bize Bildir" demezse uyarı ekranı siler (src/firebase/appeals.ts).
   let review;
   try {
     review = await assertContentAllowed({
       texts: [params.text, ...poll_options.map((o) => o.text)],
       imagePaths: [image_path],
+      appealDraft: {
+        collection: "posts",
+        fields: {
+          type: params.type,
+          text: params.text ?? "",
+          image_url,
+          file_url,
+          file_name,
+          file_type,
+          poll_options,
+        },
+      },
     });
   } catch (e) {
-    // Ek dosya taranmaz ama paylaşım engellendiyse o da silinir.
-    if (isContentBlocked(e) && file_url) await discardUploads([file_url]);
+    // Ek dosya taranmaz ama paylaşımla birlikte saklanır/silinir.
+    if (isContentBlocked(e) && file_url) e.uploads.push(file_url);
     throw e;
   }
 

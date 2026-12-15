@@ -31,7 +31,11 @@ export const createComment = async (
   const profile_photo_url = userData?.photo_url ?? ""; // Profil fotoğrafı bilgisini aldık
 
   // Otomatik moderasyon: engellenirse ContentBlockedError fırlar.
-  const review = await assertContentAllowed({ texts: [text], surface: "comment" });
+  const review = await assertContentAllowed({
+    texts: [text],
+    surface: "comment",
+    appealDraft: { collection: "comments", postId, fields: { text } },
+  });
 
   // 2. Yorumu profil fotoğrafı URL'si ile birlikte kaydediyoruz
   await addDoc(collection(db, "posts", postId, "comments"), {

@@ -12,7 +12,7 @@ import {
   getDocs
 } from "firebase/firestore";
 import { auth, db } from "./firebaseConfig";
-import { assertContentAllowed, discardUploads, isContentBlocked } from "./moderation";
+import { assertContentAllowed, isContentBlocked } from "./moderation";
 import { emailDomain, subscribeScoped } from "./access";
 
 /* =====================================================
@@ -34,15 +34,28 @@ export const createFacultyPost = async (data: {
 }) => {
   const { image_path, ...postData } = data;
 
-  // Otomatik moderasyon: engellenirse görsel/dosya silinir ve ContentBlockedError fırlar.
+  // Otomatik moderasyon: engellenirse ContentBlockedError fırlar. Yüklemeler hatayla döner;
+  // kullanıcı "Bize Bildir" demezse uyarı ekranı siler (src/firebase/appeals.ts).
   let review;
   try {
     review = await assertContentAllowed({
       texts: [postData.text, ...(postData.poll_options ?? []).map((o) => o.text)],
       imagePaths: [image_path],
+      appealDraft: {
+        collection: "faculty_posts",
+        fields: {
+          type: postData.type,
+          text: postData.text ?? "",
+          faculty: postData.faculty,
+          image_url: postData.image_url ?? "",
+          file_url: postData.file_url ?? "",
+          file_name: postData.file_name ?? "",
+          poll_options: postData.poll_options ?? [],
+        },
+      },
     });
   } catch (e) {
-    if (isContentBlocked(e) && postData.file_url) await discardUploads([postData.file_url]);
+    if (isContentBlocked(e) && postData.file_url) e.uploads.push(postData.file_url);
     throw e;
   }
 

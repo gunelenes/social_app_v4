@@ -13,15 +13,20 @@ const countWhere = (collection: string, field: string, values: string[]) =>
 
 export default async function PanelLayout({ children }: LayoutProps<"/">) {
   const admin = await requireAdmin();
-  const [openFeedback, openPublic, openAccount] = await Promise.all([
+  const [openFeedback, openPublic, openAccount, pendingAppeals] = await Promise.all([
     countWhere("feedback", "status", ["open"]),
     countWhere("public_requests", "status", ["open"]),
     countWhere("account_requests", "status", ["pending", "in_progress"]),
+    countWhere("moderation_appeals", "status", ["pending"]),
   ]);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
-      <Nav email={admin.email} badges={{ "/feedback": openFeedback, "/requests": openPublic + openAccount }} />
+      <Nav email={admin.email} badges={{
+          "/feedback": openFeedback,
+          "/requests": openPublic + openAccount,
+          "/moderation": pendingAppeals,
+        }} />
       <main className="min-w-0 flex-1 px-4 py-6 md:px-8">{children}</main>
     </div>
   );

@@ -13,6 +13,7 @@ export {
   moderateListing,
   moderateProfile,
 } from "./triggers.js";
+export { resolveBlockedContent, onAppealWritten } from "./appeals.js";
 export { onDirectMessageCreated } from "./notifications.js";
 export { setFullName, applyNameChangeRequest } from "./profileName.js";
 export {

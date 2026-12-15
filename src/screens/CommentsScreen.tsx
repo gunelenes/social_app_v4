@@ -27,10 +27,11 @@ import {
   isContentBlocked,
   isHiddenByModeration,
   isPendingModeration,
-  showBlockedAlert,
+  blockedNoticeFrom,
   showInReviewAlert,
   showSensitiveAlert,
 } from "../firebase/moderation";
+import { showBlockedNotice } from "../firebase/appeals";
 import { SensitiveCommentText } from "../components/SensitiveContentGate";
 
 export default function CommentsModal({ route, navigation }: any) {
@@ -89,7 +90,7 @@ export default function CommentsModal({ route, navigation }: any) {
     } catch (error) {
       if (isContentBlocked(error)) {
         setText(commentText); // Kullanıcı düzeltebilsin
-        showBlockedAlert(error);
+        showBlockedNotice(blockedNoticeFrom(error));
       }
       //setText(commentText); // Hata olursa geri yükle
       //Alert.alert("Hata", "Yorum gönderilemedi");

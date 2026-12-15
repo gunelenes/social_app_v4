@@ -21,10 +21,11 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { createFacultyPost } from "../firebase/facultyPosts";
 import {
   isContentBlocked,
-  showBlockedAlert,
+  blockedNoticeFrom,
   showInReviewAlert,
   showSensitiveAlert,
 } from "../firebase/moderation";
+import { showBlockedNotice } from "../firebase/appeals";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -262,7 +263,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
       }
     } catch (err: any) {
       if (isContentBlocked(err)) {
-        showBlockedAlert(err);
+        showBlockedNotice(blockedNoticeFrom(err));
         return;
       }
       console.error("POST ERROR:", err);
