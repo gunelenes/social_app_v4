@@ -13,7 +13,7 @@ import {
 } from "firebase/firestore";
 import { auth, db } from "./firebaseConfig";
 import { assertContentAllowed, isContentBlocked } from "./moderation";
-import { emailDomain, subscribeScoped } from "./access";
+import { emailDomain, subscribeScoped, type ScopedMeta } from "./access";
 
 /* =====================================================
    📝 FAKÜLTE POSTU OLUŞTURMA
@@ -81,9 +81,17 @@ export const createFacultyPost = async (data: {
 export const subscribeFacultyFeedPosts = (
   faculty: string,
   domains: string[],
-  callback: (data: any[]) => void
+  pageSize: number,
+  callback: (data: any[], meta: ScopedMeta) => void
 ) =>
-  subscribeScoped("faculty_posts", [where("faculty", "==", faculty)], "created_at", domains, callback);
+  subscribeScoped(
+    "faculty_posts",
+    [where("faculty", "==", faculty)],
+    "created_at",
+    domains,
+    callback,
+    pageSize
+  );
 
 /* =====================================================
    📊 ANKET – TEK OY GARANTİLİ (SERVER SIDE)

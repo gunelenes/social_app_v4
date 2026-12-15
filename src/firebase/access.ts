@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   orderBy,
   query,
@@ -117,28 +118,57 @@ export const subscribeAccessConfig = (callback: (config: AccessConfig) => void) 
  * Önce sunucuda `email_domain in [...]` ile sorgular. Bu sorgu için Firestore'da
  * bileşik indeks gerekir; indeks yoksa (failed-precondition) uyarı loglanır ve
  * indeks oluşturulana kadar uzantı filtresi istemcide uygulanır — akış bozulmaz.
+ *
+ * `pageSize` verilirse sorgu o kadar belgeyle sınırlanır (sayfalama: ekran limiti büyütüp
+ * yeniden abone olur). `meta.hasMore` daha fazla belge olabileceğini söyler.
+ * Değişmeyen belgeler önceki snapshot'taki nesneyi korur; böylece memo'lu kartlar yalnızca
+ * gerçekten değişen paylaşım için yeniden çizilir.
  */
+export type ScopedMeta = { hasMore: boolean };
+
 export function subscribeScoped(
   collectionName: string,
   constraints: QueryConstraint[],
   orderField: string,
   domains: string[],
-  callback: (docs: any[]) => void
+  callback: (docs: any[], meta: ScopedMeta) => void,
+  pageSize?: number
 ): () => void {
   if (domains.length === 0) {
-    callback([]);
+    callback([], { hasMore: false });
     return () => {};
   }
 
-  const toList = (snap: any) => snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+  // Belge id → son nesne. Yalnızca eklenen/değişen belgeler yeni nesne alır.
+  const cache = new Map<string, any>();
+  const toList = (snap: any) => {
+    for (const ch of snap.docChanges()) {
+      if (ch.type === "removed") cache.delete(ch.doc.id);
+      else cache.set(ch.doc.id, { id: ch.doc.id, ...ch.doc.data() });
+    }
+    return snap.docs.map((d: any) => cache.get(d.id) ?? { id: d.id, ...d.data() });
+  };
+  const hasMore = (snap: any, size: number) => !!size && snap.size >= size;
   const allowed = new Set(domains);
+  // İndeks yokken istemcide filtrelendiği için yedek sorgu daha geniş tutulur.
+  const fallbackSize = pageSize ? pageSize * 3 : undefined;
   let unsub: () => void = () => {};
   let stopped = false;
 
   const fallback = () => {
+    cache.clear();
     unsub = onSnapshot(
-      query(collection(db, collectionName), ...constraints, orderBy(orderField, "desc")),
-      (snap) => callback(toList(snap).filter((x: any) => allowed.has(x.email_domain))),
+      query(
+        collection(db, collectionName),
+        ...constraints,
+        orderBy(orderField, "desc"),
+        ...(fallbackSize ? [limit(fallbackSize)] : [])
+      ),
+      (snap) =>
+        callback(
+          toList(snap).filter((x: any) => allowed.has(x.email_domain)),
+          { hasMore: hasMore(snap, fallbackSize ?? 0) }
+        ),
       (error) => console.warn(`[access] ${collectionName} dinlenemedi:`, error?.code, error?.message)
     );
   };
@@ -148,9 +178,10 @@ export function subscribeScoped(
       collection(db, collectionName),
       ...constraints,
       where("email_domain", "in", domains),
-      orderBy(orderField, "desc")
+      orderBy(orderField, "desc"),
+      ...(pageSize ? [limit(pageSize)] : [])
     ),
-    (snap) => callback(toList(snap)),
+    (snap) => callback(toList(snap), { hasMore: hasMore(snap, pageSize ?? 0) }),
     (error) => {
       if (stopped) return;
       if (error?.code === "failed-precondition") {

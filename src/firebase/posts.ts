@@ -5,6 +5,7 @@ import {
   query,
   where,
   orderBy,
+  limit,
   onSnapshot,
   doc,
   runTransaction,
@@ -17,7 +18,7 @@ import {
 } from "firebase/storage";
 import { db, auth, storage } from "./firebaseConfig";
 import { assertContentAllowed, isContentBlocked } from "./moderation";
-import { emailDomain, subscribeScoped } from "./access";
+import { emailDomain, subscribeScoped, type ScopedMeta } from "./access";
 
 /* ================= TYPES ================= */
 
@@ -237,13 +238,24 @@ export const votePollSingleChoice = async (
 /** Yalnızca görünür uzantılardan (kendi uzantım + Akış paylaşım grupları) gelen paylaşımlar. */
 export const subscribeHomeFeedPosts = (
   domains: string[],
-  callback: (posts: any[]) => void
+  pageSize: number,
+  callback: (posts: any[], meta: ScopedMeta) => void
 ) =>
-  subscribeScoped("posts", [where("is_active", "==", true)], "created_date", domains, callback);
+  subscribeScoped(
+    "posts",
+    [where("is_active", "==", true)],
+    "created_date",
+    domains,
+    callback,
+    pageSize
+  );
 
 /* =========================================================
    PROFILE FEED (MY POSTS)
 ========================================================= */
+
+/** Profilde gösterilen en yeni paylaşım sayısı. */
+const MY_POSTS_LIMIT = 50;
 
 export const subscribeMyProfilePosts = (
   callback: (posts: any[]) => void
@@ -255,7 +267,8 @@ export const subscribeMyProfilePosts = (
     collection(db, "posts"),
     where("is_active", "==", true),
     where("user_id", "==", user.uid),
-    orderBy("created_date", "desc")
+    orderBy("created_date", "desc"),
+    limit(MY_POSTS_LIMIT)
   );
 
   return onSnapshot(q, (snapshot) => {

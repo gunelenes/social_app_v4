@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef, memo, useCallback } from "react";
 import {
   FlatList,
-  Image,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -12,10 +12,12 @@ import {
   Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Image } from "expo-image";
+import { useCommentPreviews } from "../hooks/useCommentPreviews";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { auth, db } from "../firebase/firebaseConfig";
-import { doc, getDoc, collection, onSnapshot, query, orderBy, limit } from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import {
   subscribeFacultyFeedPosts,
   voteFacultyPollOnce,
@@ -43,7 +45,6 @@ export default function FacultyFeedScreen({ navigation }: any) {
   const [loading, setLoading] = useState(true);
   const [faculty, setFaculty] = useState("");
   const [username, setUsername] = useState("");
-  const [commentsMap, setCommentsMap] = useState<Record<string, any[]>>({});
   const [optionsPost, setOptionsPost] = useState<any>(null);
   // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
   const [optionsMuted, setOptionsMuted] = useState(false);
@@ -52,11 +53,31 @@ export default function FacultyFeedScreen({ navigation }: any) {
   const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
   const { domains: facultyDomains, key: facultyKey, ready: accessReady } = useSectionDomains("faculty");
 
-  const openPostOptions = (post: any, step: "menu" | "reason" = "menu") => {
-    setOptionsMuted(mutedIds.has(post.user_id));
-    setOptionsStep(step);
-    setOptionsPost(post);
-  };
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const [hasMore, setHasMore] = useState(false);
+  const { previews, onViewableItemsChanged, viewabilityConfig } = useCommentPreviews(
+    "faculty_posts",
+    "created_at"
+  );
+
+  const openPostOptions = useCallback(
+    (post: any, step: "menu" | "reason" = "menu") => {
+      setOptionsMuted(mutedIds.has(post.user_id));
+      setOptionsStep(step);
+      setOptionsPost(post);
+    },
+    [mutedIds]
+  );
+
+  const openComments = useCallback(
+    (postId: string) => navigation.navigate("FacultyComments", { postId }),
+    [navigation]
+  );
+
+  // Listenin sonuna gelince bir sonraki sayfa: limit büyür, sorgu yeniden açılır.
+  const loadMore = useCallback(() => {
+    if (hasMore) setPageSize((n) => n + PAGE_SIZE);
+  }, [hasMore]);
 
   // Sessize alınan / engellenen kullanıcıların ve şikayet edilen paylaşımlar yalnızca bu kullanıcının akışından gizlenir
   const visiblePosts = useMemo(
@@ -73,29 +94,12 @@ export default function FacultyFeedScreen({ navigation }: any) {
   const handleGoBack = () => navigation.navigate("MainTabs", { screen: "Feed" });
   const handleCreatePost = () => navigation.navigate("FacultyCreatePost");
 
-  const handleProfilePress = (targetUserId: string) => {
+  const handleProfilePress = useCallback((targetUserId: string) => {
     const currentUserId = auth.currentUser?.uid;
     if (targetUserId !== currentUserId) {
       navigation.navigate("UserDetail", { userId: targetUserId });
     }
-  };
-
-  const formatTimestamp = (timestamp: any) => {
-    if (!timestamp) return "Az önce";
-    const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
-    const now = new Date();
-    const diff = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-    if (diff < 60) return "Az önce";
-    if (diff < 3600) return `${Math.floor(diff / 60)} dk önce`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)} sa önce`;
-    
-    const days = Math.floor(diff / 86400);
-    if (days === 1) return "Dün";
-    if (days < 7) return `${days} gün önce`;
-    
-    return date.toLocaleDateString("tr-TR");
-  };
+  }, [navigation]);
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -114,35 +118,28 @@ export default function FacultyFeedScreen({ navigation }: any) {
   // Fakülte + görünür uzantılar belli olunca dinle; paylaşım grupları değişince yeniden.
   useEffect(() => {
     if (!faculty || !accessReady) return;
-    const unsub = subscribeFacultyFeedPosts(faculty, facultyDomains, (data) => {
+    const unsub = subscribeFacultyFeedPosts(faculty, facultyDomains, pageSize, (data, meta) => {
       setPosts(data);
+      setHasMore(meta.hasMore);
       setLoading(false);
     });
     return unsub;
-  }, [faculty, accessReady, facultyKey]);
+  }, [faculty, accessReady, facultyKey, pageSize]);
 
-  // Comments subscription
-  useEffect(() => {
-    const unsubs: any[] = [];
-    visiblePosts.forEach((post) => {
-      const q = query(
-        collection(db, "faculty_posts", post.id, "comments"),
-        orderBy("created_at", "desc"),
-        limit(2)
-      );
-      const unsub = onSnapshot(q, (snap) => {
-        setCommentsMap((prev) => ({
-          ...prev,
-          [post.id]: snap.docs.map((d) => ({
-            id: d.id,
-            ...d.data(),
-          })),
-        }));
-      });
-      unsubs.push(unsub);
-    });
-    return () => unsubs.forEach((u) => u && u());
-  }, [visiblePosts]);
+  const renderItem = useCallback(
+    ({ item }: { item: any }) => (
+      <FacultyPostCard
+        item={item}
+        rawComments={previews[item.id]}
+        isUserHidden={isUserHidden}
+        onProfilePress={handleProfilePress}
+        onOpenOptions={openPostOptions}
+        onOpenComments={openComments}
+      />
+    ),
+    [previews, isUserHidden, handleProfilePress, openPostOptions, openComments]
+  );
+
 
   if (loading) {
     return (
@@ -184,6 +181,14 @@ export default function FacultyFeedScreen({ navigation }: any) {
       <FlatList
         data={visiblePosts}
         keyExtractor={(i) => i.id}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.5}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={viewabilityConfig}
+        initialNumToRender={6}
+        maxToRenderPerBatch={5}
+        windowSize={7}
+        removeClippedSubviews={Platform.OS === "android"}
         contentContainerStyle={[styles.listContent, visiblePosts.length === 0 && styles.listContentEmpty]}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
@@ -205,231 +210,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
             />
           )
         }
-        renderItem={({ item }) => {
-          const pollOptions = Array.isArray(item.poll_options) ? item.poll_options : [];
-          const totalVotes = pollOptions.reduce((s: number, o: any) => s + (o.votes || 0), 0);
-          const maxVotes = Math.max(...pollOptions.map((o: any) => o.votes || 0), 0);
-          const comments = (commentsMap[item.id] ?? []).filter(
-            (c) => !isUserHidden(c.user_id) && !isHiddenByModeration(c, c.user_id)
-          );
-          const isMyPost = item.user_id === auth.currentUser?.uid;
-          const reactionTotal = summarizeReactions(item.reactions, auth.currentUser?.uid).total;
-
-          const pollEnded = item.poll_end_at && item.poll_end_at.toMillis() < Date.now();
-
-          return (
-            <View style={styles.card}>
-              {isMyPost && isPendingModeration(item) && <PendingBanner />}
-              {isMyPost && isSensitive(item) && <PendingBanner variant="sensitive" />}
-              {/* Header */}
-              <View style={styles.cardHeader}>
-              <TouchableOpacity
-                style={styles.cardHeaderProfile}
-                activeOpacity={isMyPost ? 1 : 0.7}
-                onPress={() => handleProfilePress(item.user_id)}
-              >
-                <View style={styles.avatarContainer}>
-                  {item.profile_photo_url ? (
-                    <Image
-                      source={{ uri: item.profile_photo_url }}
-                      style={styles.avatarImage}
-                    />
-                  ) : (
-                    <LinearGradient
-                      colors={["#667eea", "#764ba2"]}
-                      style={styles.avatar}
-                    >
-                      <Text style={styles.avatarText}>
-                        {item.username?.charAt(0).toUpperCase()}
-                      </Text>
-                    </LinearGradient>
-                  )}
-                </View>
-                <View style={styles.headerInfo}>
-                  <Text style={styles.username}>@{item.username}</Text>
-                  <Text style={styles.timestamp}>{formatTimestamp(item.created_at)}</Text>
-                </View>
-              </TouchableOpacity>
-              <FavoriteButton
-                kind="faculty"
-                id={item.id}
-                size={22}
-                color="#94a3b8"
-                style={styles.favoriteButton}
-              />
-              {isMyPost ? (
-                <TouchableOpacity
-                  style={styles.moreButton}
-                  onPress={() => confirmDeletePost("faculty_posts", item.id)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessibilityLabel="Paylaşımı sil"
-                >
-                  <Ionicons name="trash-outline" size={19} color="#94a3b8" />
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={styles.moreButton}
-                  onPress={() => openPostOptions(item)}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  accessibilityLabel="Paylaşım seçenekleri"
-                >
-                  <Ionicons name="ellipsis-horizontal" size={20} color="#94a3b8" />
-                </TouchableOpacity>
-              )}
-              </View>
-
-              {/* Content */}
-              <View style={styles.content}>
-                <SensitiveContentGate
-                  active={isSensitive(item) && !isMyPost}
-                  id={item.id}
-                  reason={sensitiveReason(item)}
-                  imageUrl={item.type === "image" ? item.image_url : undefined}
-                  onReport={() => openPostOptions(item, "reason")}
-                >
-                {item.type === "note" && <Text style={styles.text}>{item.text}</Text>}
-
-                {item.type === "image" && (
-                  <>
-                    {!!item.text && <Text style={styles.text}>{item.text}</Text>}
-                    <View style={styles.imageContainer}>
-                      <Image source={{ uri: item.image_url }} style={styles.image} />
-                    </View>
-                  </>
-                )}
-
-                {item.type === "file" && (
-                  <>
-                    {!!item.text && <Text style={styles.text}>{item.text}</Text>}
-                    <TouchableOpacity
-                      style={styles.fileBox}
-                      onPress={() => downloadAndShareFile(item.file_url, item.file_name || "dosya")}
-                      activeOpacity={0.7}
-                    >
-                      <View style={styles.fileIconContainer}>
-                        <Ionicons name="document" size={24} color="#667eea" />
-                      </View>
-                      <View style={styles.fileInfo}>
-                        <Text style={styles.fileName} numberOfLines={1}>
-                          {item.file_name}
-                        </Text>
-                        <Text style={styles.fileType}>Dosya</Text>
-                      </View>
-                      <View style={styles.downloadIcon}>
-                        <Ionicons name="download-outline" size={20} color="#fff" />
-                      </View>
-                    </TouchableOpacity>
-                  </>
-                )}
-
-                {item.type === "poll" && pollOptions.length > 0 && (
-                  <View style={styles.pollBox}>
-                    <Text style={styles.pollQuestion}>{item.text}</Text>
-
-                    {pollEnded && (
-                      <View style={styles.pollEndedBanner}>
-                        <Ionicons name="time-outline" size={16} color="#ef4444" />
-                        <Text style={styles.pollEndedText}>Anket sona erdi</Text>
-                      </View>
-                    )}
-
-                    {pollOptions.map((opt: any, index: number) => {
-                      const percent = totalVotes === 0 ? 0 : Math.round((opt.votes / totalVotes) * 100);
-                      const isTop = opt.votes === maxVotes && maxVotes > 0;
-
-                      return (
-                        <PollOption
-                          key={index}
-                          text={opt.text}
-                          votes={opt.votes}
-                          percent={percent}
-                          isTop={isTop}
-                          disabled={pollEnded}
-                          onPress={async () => {
-                            try {
-                              await voteFacultyPollOnce(item.id, index, auth.currentUser!.uid);
-                            } catch (e: any) {
-                              Alert.alert("Uyarı", e.message || "Oy kullanılamadı");
-                            }
-                          }}
-                        />
-                      );
-                    })}
-
-                    <View style={styles.totalVotesContainer}>
-                      <Text style={styles.totalVotes}>Toplam {totalVotes} oy</Text>
-                    </View>
-                  </View>
-                )}
-                </SensitiveContentGate>
-              </View>
-
-              {/* Stats Footer */}
-              <View style={styles.footer}>
-                <ReactionBar collection="faculty_posts" postId={item.id} reactions={item.reactions} />
-                <View style={styles.footerStats}>
-                  {reactionTotal > 0 && (
-                    <Text style={styles.reactionTotal}>{reactionTotal} tepki</Text>
-                  )}
-                  <View style={styles.statItem}>
-                    <Ionicons name="chatbubble-outline" size={18} color="#64748b" />
-                    <Text style={styles.statText}>{item.comment_count ?? 0}</Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* Comments Preview */}
-              {comments.length > 0 && (
-                <View style={styles.commentsBox}>
-                  {comments.map((c) => {
-                    const isMyComment = c.user_id === auth.currentUser?.uid;
-                    return (
-                      <View key={c.id} style={styles.commentItem}>
-                        <TouchableOpacity
-                          activeOpacity={isMyComment ? 1 : 0.7}
-                          onPress={() => handleProfilePress(c.user_id)}
-                        >
-                          <View style={styles.commentAvatar}>
-                            {c.profile_photo_url ? (
-                              <Image
-                                source={{ uri: c.profile_photo_url }}
-                                style={styles.commentAvatarImage}
-                              />
-                            ) : (
-                              <Text style={styles.commentAvatarText}>
-                                {c.username?.charAt(0).toUpperCase()}
-                              </Text>
-                            )}
-                          </View>
-                        </TouchableOpacity>
-                        <View style={styles.commentContent}>
-                          <Text style={styles.commentText}>
-                            <Text
-                              style={styles.commentUsername}
-                              onPress={() => handleProfilePress(c.user_id)}
-                            >
-                              @{c.username}
-                            </Text>{" "}
-                            <SensitiveCommentText comment={c} isOwner={isMyComment} />
-                          </Text>
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
-
-              <TouchableOpacity
-                onPress={() => navigation.navigate("FacultyComments", { postId: item.id })}
-                style={styles.commentButton}
-              >
-                <Text style={styles.commentButtonText}>
-                  💭 {comments.length > 0 ? "Tüm yorumları gör" : "İlk yorumu sen yap"}
-                </Text>
-              </TouchableOpacity>
-            </View>
-          );
-        }}
+        renderItem={renderItem}
       />
 
       {/* Floating Action Button */}
@@ -496,6 +277,278 @@ function PollOption({ text, votes, percent, isTop, disabled, onPress }: any) {
 /* ---------------------------------- */
 /* STYLES                             */
 /* ---------------------------------- */
+
+/* ---------------------------------- */
+/* KART (memo: yalnızca kendi paylaşımı/yorumları değişince çizilir) */
+/* ---------------------------------- */
+
+const PAGE_SIZE = 20;
+
+function formatTimestamp(timestamp: any) {
+  if (!timestamp) return "Az önce";
+  const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
+  const now = new Date();
+  const diff = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+  if (diff < 60) return "Az önce";
+  if (diff < 3600) return `${Math.floor(diff / 60)} dk önce`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)} sa önce`;
+  
+  const days = Math.floor(diff / 86400);
+  if (days === 1) return "Dün";
+  if (days < 7) return `${days} gün önce`;
+  
+  return date.toLocaleDateString("tr-TR");
+}
+
+type CardProps = {
+  item: any;
+  rawComments: any[] | undefined;
+  isUserHidden: (uid?: string | null) => boolean;
+  onProfilePress: (uid: string) => void;
+  onOpenOptions: (post: any, step?: "menu" | "reason") => void;
+  onOpenComments: (postId: string) => void;
+};
+
+const FacultyPostCard = memo(function FacultyPostCard({
+  item,
+  rawComments,
+  isUserHidden,
+  onProfilePress,
+  onOpenOptions,
+  onOpenComments,
+}: CardProps) {
+  const pollOptions = Array.isArray(item.poll_options) ? item.poll_options : [];
+  const totalVotes = pollOptions.reduce((s: number, o: any) => s + (o.votes || 0), 0);
+  const maxVotes = Math.max(...pollOptions.map((o: any) => o.votes || 0), 0);
+  const comments = useMemo(
+    () =>
+      (rawComments ?? []).filter(
+        (c: any) => !isUserHidden(c.user_id) && !isHiddenByModeration(c, c.user_id)
+      ),
+    [rawComments, isUserHidden]
+  );
+  const isMyPost = item.user_id === auth.currentUser?.uid;
+  const reactionTotal = summarizeReactions(item.reactions, auth.currentUser?.uid).total;
+
+  const pollEnded = item.poll_end_at && item.poll_end_at.toMillis() < Date.now();
+
+  return (
+    <View style={styles.card}>
+      {isMyPost && isPendingModeration(item) && <PendingBanner />}
+      {isMyPost && isSensitive(item) && <PendingBanner variant="sensitive" />}
+      {/* Header */}
+      <View style={styles.cardHeader}>
+      <TouchableOpacity
+        style={styles.cardHeaderProfile}
+        activeOpacity={isMyPost ? 1 : 0.7}
+        onPress={() => onProfilePress(item.user_id)}
+      >
+        <View style={styles.avatarContainer}>
+          {item.profile_photo_url ? (
+            <Image
+              cachePolicy="memory-disk"
+              source={{ uri: item.profile_photo_url }}
+              style={styles.avatarImage}
+            />
+          ) : (
+            <LinearGradient
+              colors={["#667eea", "#764ba2"]}
+              style={styles.avatar}
+            >
+              <Text style={styles.avatarText}>
+                {item.username?.charAt(0).toUpperCase()}
+              </Text>
+            </LinearGradient>
+          )}
+        </View>
+        <View style={styles.headerInfo}>
+          <Text style={styles.username}>@{item.username}</Text>
+          <Text style={styles.timestamp}>{formatTimestamp(item.created_at)}</Text>
+        </View>
+      </TouchableOpacity>
+      <FavoriteButton
+        kind="faculty"
+        id={item.id}
+        size={22}
+        color="#94a3b8"
+        style={styles.favoriteButton}
+      />
+      {isMyPost ? (
+        <TouchableOpacity
+          style={styles.moreButton}
+          onPress={() => confirmDeletePost("faculty_posts", item.id)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityLabel="Paylaşımı sil"
+        >
+          <Ionicons name="trash-outline" size={19} color="#94a3b8" />
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity
+          style={styles.moreButton}
+          onPress={() => onOpenOptions(item)}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityLabel="Paylaşım seçenekleri"
+        >
+          <Ionicons name="ellipsis-horizontal" size={20} color="#94a3b8" />
+        </TouchableOpacity>
+      )}
+      </View>
+
+      {/* Content */}
+      <View style={styles.content}>
+        <SensitiveContentGate
+          active={isSensitive(item) && !isMyPost}
+          id={item.id}
+          reason={sensitiveReason(item)}
+          imageUrl={item.type === "image" ? item.image_url : undefined}
+          onReport={() => onOpenOptions(item, "reason")}
+        >
+        {item.type === "note" && <Text style={styles.text}>{item.text}</Text>}
+
+        {item.type === "image" && (
+          <>
+            {!!item.text && <Text style={styles.text}>{item.text}</Text>}
+            <View style={styles.imageContainer}>
+              <Image cachePolicy="memory-disk" source={{ uri: item.image_url }} style={styles.image} />
+            </View>
+          </>
+        )}
+
+        {item.type === "file" && (
+          <>
+            {!!item.text && <Text style={styles.text}>{item.text}</Text>}
+            <TouchableOpacity
+              style={styles.fileBox}
+              onPress={() => downloadAndShareFile(item.file_url, item.file_name || "dosya")}
+              activeOpacity={0.7}
+            >
+              <View style={styles.fileIconContainer}>
+                <Ionicons name="document" size={24} color="#667eea" />
+              </View>
+              <View style={styles.fileInfo}>
+                <Text style={styles.fileName} numberOfLines={1}>
+                  {item.file_name}
+                </Text>
+                <Text style={styles.fileType}>Dosya</Text>
+              </View>
+              <View style={styles.downloadIcon}>
+                <Ionicons name="download-outline" size={20} color="#fff" />
+              </View>
+            </TouchableOpacity>
+          </>
+        )}
+
+        {item.type === "poll" && pollOptions.length > 0 && (
+          <View style={styles.pollBox}>
+            <Text style={styles.pollQuestion}>{item.text}</Text>
+
+            {pollEnded && (
+              <View style={styles.pollEndedBanner}>
+                <Ionicons name="time-outline" size={16} color="#ef4444" />
+                <Text style={styles.pollEndedText}>Anket sona erdi</Text>
+              </View>
+            )}
+
+            {pollOptions.map((opt: any, index: number) => {
+              const percent = totalVotes === 0 ? 0 : Math.round((opt.votes / totalVotes) * 100);
+              const isTop = opt.votes === maxVotes && maxVotes > 0;
+
+              return (
+                <PollOption
+                  key={index}
+                  text={opt.text}
+                  votes={opt.votes}
+                  percent={percent}
+                  isTop={isTop}
+                  disabled={pollEnded}
+                  onPress={async () => {
+                    try {
+                      await voteFacultyPollOnce(item.id, index, auth.currentUser!.uid);
+                    } catch (e: any) {
+                      Alert.alert("Uyarı", e.message || "Oy kullanılamadı");
+                    }
+                  }}
+                />
+              );
+            })}
+
+            <View style={styles.totalVotesContainer}>
+              <Text style={styles.totalVotes}>Toplam {totalVotes} oy</Text>
+            </View>
+          </View>
+        )}
+        </SensitiveContentGate>
+      </View>
+
+      {/* Stats Footer */}
+      <View style={styles.footer}>
+        <ReactionBar collection="faculty_posts" postId={item.id} reactions={item.reactions} />
+        <View style={styles.footerStats}>
+          {reactionTotal > 0 && (
+            <Text style={styles.reactionTotal}>{reactionTotal} tepki</Text>
+          )}
+          <View style={styles.statItem}>
+            <Ionicons name="chatbubble-outline" size={18} color="#64748b" />
+            <Text style={styles.statText}>{item.comment_count ?? 0}</Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Comments Preview */}
+      {comments.length > 0 && (
+        <View style={styles.commentsBox}>
+          {comments.map((c) => {
+            const isMyComment = c.user_id === auth.currentUser?.uid;
+            return (
+              <View key={c.id} style={styles.commentItem}>
+                <TouchableOpacity
+                  activeOpacity={isMyComment ? 1 : 0.7}
+                  onPress={() => onProfilePress(c.user_id)}
+                >
+                  <View style={styles.commentAvatar}>
+                    {c.profile_photo_url ? (
+                      <Image
+                        cachePolicy="memory-disk"
+                        source={{ uri: c.profile_photo_url }}
+                        style={styles.commentAvatarImage}
+                      />
+                    ) : (
+                      <Text style={styles.commentAvatarText}>
+                        {c.username?.charAt(0).toUpperCase()}
+                      </Text>
+                    )}
+                  </View>
+                </TouchableOpacity>
+                <View style={styles.commentContent}>
+                  <Text style={styles.commentText}>
+                    <Text
+                      style={styles.commentUsername}
+                      onPress={() => onProfilePress(c.user_id)}
+                    >
+                      @{c.username}
+                    </Text>{" "}
+                    <SensitiveCommentText comment={c} isOwner={isMyComment} />
+                  </Text>
+                </View>
+              </View>
+            );
+          })}
+        </View>
+      )}
+
+      <TouchableOpacity
+        onPress={() => onOpenComments(item.id)}
+        style={styles.commentButton}
+      >
+        <Text style={styles.commentButtonText}>
+          💭 {comments.length > 0 ? "Tüm yorumları gör" : "İlk yorumu sen yap"}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+});
+
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#f5f7fa" },
 

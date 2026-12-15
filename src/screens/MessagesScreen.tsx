@@ -58,16 +58,23 @@ export default function MessagesScreen({ navigation }: any) {
       headerShadowVisible: true,
     });
   }, []);
-    useEffect(() => {
-    if (items.length === 0) return;
+  // Yalnızca kişi listesi değişince yeniden abone ol; her yeni mesajda (updatedAt,
+  // unreadCount) tüm profil dinleyicileri kapatılıp açılmasın.
+  const otherUserKey = useMemo(
+    () => [...new Set(items.map((i) => i.otherUserId).filter(Boolean))].sort().join(","),
+    [items]
+  );
 
-    const unsubs = items.map((item) =>
-      onSnapshot(doc(db, "users", item.otherUserId), (snap) => {
+  useEffect(() => {
+    if (!otherUserKey) return;
+
+    const unsubs = otherUserKey.split(",").map((otherUserId) =>
+      onSnapshot(doc(db, "users", otherUserId), (snap) => {
         if (snap.exists()) {
-          setUserPhotos((prev) => ({
-            ...prev,
-            [item.otherUserId]: snap.data().photo_url ?? null,
-          }));
+          const photo = snap.data().photo_url ?? null;
+          setUserPhotos((prev) =>
+            prev[otherUserId] === photo ? prev : { ...prev, [otherUserId]: photo }
+          );
         }
       })
     );
@@ -75,7 +82,7 @@ export default function MessagesScreen({ navigation }: any) {
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [items]);
+  }, [otherUserKey]);
 
   useEffect(() => {
     if (!currentUser) return;

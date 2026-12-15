@@ -23,7 +23,8 @@ export default function TabNavigator() {
 
   return (
     <Tab.Navigator
-      screenOptions={{ headerShown: false }}
+      // Arka plandaki sekmeler render etmez (dinleyicileri açık kalır, ekran dondurulur).
+      screenOptions={{ headerShown: false, freezeOnBlur: true }}
       tabBar={({ state, navigation }) => (
         <View style={styles.tabBar}>
           {/* FEED */}
