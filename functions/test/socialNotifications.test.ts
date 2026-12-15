@@ -14,9 +14,9 @@ import {
 } from "../src/socialNotifications";
 
 describe("yorum görünürlüğü", () => {
-  it("allowed / sensitive / approved görünür, pending ve kararsız değil", () => {
+  it("allowed / approved görünür; pending, eski sensitive ve kararsız değil", () => {
     expect(isVisibleComment({ moderation: { status: "allowed" } })).toBe(true);
-    expect(isVisibleComment({ moderation: { status: "sensitive" } })).toBe(true);
+    expect(isVisibleComment({ moderation: { status: "sensitive" } })).toBe(false);
     expect(isVisibleComment({ moderation: { status: "approved" } })).toBe(true);
     expect(isVisibleComment({ moderation: { status: "pending" } })).toBe(false);
     expect(isVisibleComment({ text: "selam" })).toBe(false);

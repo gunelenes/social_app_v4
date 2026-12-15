@@ -21,10 +21,8 @@ import { downloadAndShareFile } from "../utils/downloadFile";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import { confirmDeletePost } from "../firebase/postActions";
 import { useSafety } from "../context/SafetyContext";
-import { isHiddenByModeration, isSensitive, sensitiveReason } from "../firebase/moderation";
+import { isHiddenByModeration } from "../firebase/moderation";
 import { useSectionDomains } from "../context/AccessContext";
-import SensitiveContentGate, { SensitiveCommentText } from "../components/SensitiveContentGate";
-import PendingBanner from "../components/PendingBanner";
 import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
 import ReactionBar from "../components/ReactionBar";
 import { summarizeReactions } from "../firebase/reactions";
@@ -68,7 +66,13 @@ export default function FeedScreen({ navigation }: any) {
 
   // Sessize alınan / engellenen kullanıcıların ve şikayet edilen paylaşımlar yalnızca bu kullanıcının akışından gizlenir
   const visiblePosts = useMemo(
-    () => posts.filter((p) => !isUserHidden(p.user_id) && !hiddenPostIds.has(p.id)),
+    () =>
+      posts.filter(
+        (p) =>
+          !isUserHidden(p.user_id) &&
+          !hiddenPostIds.has(p.id) &&
+          !isHiddenByModeration(p, p.user_id)
+      ),
     [posts, isUserHidden, hiddenPostIds]
   );
 
@@ -292,14 +296,7 @@ const PostCard = memo(function PostCard({
 
       {/* Content */}
       <View style={styles.content}>
-        {isMyPost && isSensitive(item) && <PendingBanner variant="sensitive" />}
-        <SensitiveContentGate
-          active={isSensitive(item) && !isMyPost}
-          id={item.id}
-          reason={sensitiveReason(item)}
-          imageUrl={item.type === "image" ? item.image_url : undefined}
-          onReport={() => onOpenOptions(item, "reason")}
-        >
+        <>
         {item.type === "note" && <Text style={styles.text}>{item.text}</Text>}
         {item.type === "image" && (
           <>
@@ -350,7 +347,7 @@ const PostCard = memo(function PostCard({
             <View style={styles.totalVotesContainer}><Text style={styles.totalVotes}>Toplam {totalVotes} oy</Text></View>
           </View>
         )}
-        </SensitiveContentGate>
+        </>
       </View>
 
       {/* Stats Footer */}
@@ -393,7 +390,7 @@ const PostCard = memo(function PostCard({
                       onPress={() => onProfilePress(c.user_id)}
                     >
                       @{c.username}
-                    </Text> <SensitiveCommentText comment={c} isOwner={isMyComment} />
+                    </Text> {c.text}
                   </Text>
                 </View>
               </View>

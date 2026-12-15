@@ -26,7 +26,7 @@ import {
  * Ayarlar'dan kapattıysa (users/{owner}/private/push → notification_prefs).
  *
  * Yorumlar: bildirim, otomatik moderasyon yorumu görünür yaptığında gider
- * (allowed / sensitive / approved). Böylece engellenen bir yorumun metni bildirimde
+ * (allowed / approved). Böylece engellenen bir yorumun metni bildirimde
  * görünmez, admin onayından sonra da bildirim bir kez gider.
  *
  * Spam önlemi (notification_throttle, yalnızca Admin SDK):
@@ -49,7 +49,7 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /* ---------------- SAF YARDIMCILAR (test edilir) ---------------- */
 
-const VISIBLE_STATUSES = ["allowed", "sensitive", "approved"];
+const VISIBLE_STATUSES = ["allowed", "approved"];
 
 /** Yorum başkalarına görünüyor mu? (moderasyon kararı yazılmış ve gizli değil) */
 export const isVisibleComment = (d: Record<string, any> | undefined): boolean =>
@@ -254,7 +254,6 @@ async function onCommentWritten(
     postId: event.params.postId,
     actorId: str(a.user_id),
     text: str(a.text),
-    hideText: a.moderation?.status === "sensitive",
   });
 }
 

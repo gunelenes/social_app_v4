@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
-type Variant = "pending" | "sensitive";
+type Variant = "pending";
 
 const VARIANTS: Record<
   Variant,
@@ -13,17 +13,10 @@ const VARIANTS: Record<
     bg: "#fef3c7",
     fg: "#92400e",
   },
-  sensitive: {
-    icon: "eye-off-outline",
-    text: "Hassas içerik olarak işaretlendi: diğerleri bu paylaşımı uyarı perdesiyle görüyor",
-    bg: "#f1f5f9",
-    fg: "#475569",
-  },
 };
 
 /**
- * Otomatik moderasyonun işaretlediği içeriğin sahibine gösterilen şerit:
- * incelemede (pending) veya hassas (sensitive).
+ * Otomatik moderasyonun incelemeye aldığı (pending) içeriğin sahibine gösterilen şerit.
  */
 export default function PendingBanner({
   variant = "pending",

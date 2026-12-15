@@ -27,15 +27,14 @@ import {
  * Asıl güvence: her yeni veya düzenlenen içerik sunucuda tekrar denetlenir.
  *
  * Her doküman `moderation: { status, reason, reasons, content_hash, checked_at }` alır.
- *   status: "allowed" | "sensitive" (yayında, akışta perdeli) | "pending" (gizli, incelemede)
- *           | "approved" (admin onayladı)
+ *   status: "allowed" | "pending" (gizli, incelemede) | "approved" (admin onayladı)
+ *           (eski kayıtlarda "sensitive" olabilir; istemci onu da gizler)
  *   reason: kısa Türkçe sebep ("küfür/argo", "alkol/tütün"…); kartta gösterilir.
  * content_hash değişmediyse tetikleyici hiçbir şey yapmaz. Bu, tetikleyicinin kendi
  * yazdığı güncellemeyle yeniden çalışmasını ve admin onayının ezilmesini önler.
  *
  * review/block durumunda moderation_queue'ya kayıt açılır (yalnızca Admin SDK okur).
- * sensitive içerik kuyruğa girmez; ilan ve profilde perde olmadığı için orada review gibi ele alınır.
- * Yorumlarda küfür/argo perdelenmez, policy.ts bunu doğrudan block yapar (yorum silinir).
+ * "Hassas içerik" (perdeyle yayınlama) yok: uygunsuz bulunan her şey block olur (policy.ts).
  * Paylaşım ve yorumda block: belge silinir, içerik blocked_contents'e kopyalanır ve sahibine
  * tek seferlik "Bize Bildir" hakkı tanınır (appeals.ts).
  * Özel mesajlar (chats) bilerek denetlenmez: orada tetikleyici yok.
@@ -125,7 +124,7 @@ async function deleteFiles(fileUrls: string[]) {
 
 /**
  * Yalnızca oluşturulan içerik için (paylaşım, Fakültem, yorum):
- * allow → işaretle, sensitive → perdeli göster, review → gizle, block → sil.
+ * allow → işaretle, review → gizle, block → sil (itiraz için blocked_contents'e kopyalanır).
  */
 async function handleCreated(opts: {
   collection: AppealCollection;
@@ -149,12 +148,6 @@ async function handleCreated(opts: {
 
   if (verdict === "allow") {
     await opts.ref.update({ moderation: moderationField("allowed", outcome, hash) });
-    return;
-  }
-
-  if (verdict === "sensitive") {
-    // Yayında kalır (is_active değişmez); akış kartında uyarı perdesi çıkar.
-    await opts.ref.update({ moderation: moderationField("sensitive", outcome, hash) });
     return;
   }
 
@@ -289,8 +282,7 @@ export const moderateListing = onDocumentWritten(
       await after.ref.update({ moderation: moderationField("allowed", outcome, hash) });
       return;
     }
-    // İlanlarda perde yok: hassas içerik de incelemeye alınır.
-    if (outcome.verdict === "review" || outcome.verdict === "sensitive") {
+    if (outcome.verdict === "review") {
       await after.ref.update({ moderation: moderationField("pending", outcome, hash) });
       await enqueue({ collection: "listings", ref: after.ref, ownerId, outcome, action: "hidden", ex });
       return;
@@ -370,7 +362,7 @@ export const moderateProfile = onDocumentWritten(
       remaining = stricter(remaining, imageVerdict);
     }
 
-    // Profilde perde yok: hassas içerik de profili gizler (incelemeye alınır).
+    // Engellenmeyen ama emin olunamayan (review) parça profili gizler.
     const status = remaining === "allow" ? "allowed" : "pending";
     updates.moderation = moderationField(status, outcome, contentHash([bio], urls(photo)));
     await after.ref.update(updates);

@@ -21,7 +21,7 @@ severity:
   uyuşturucu satışı, temini veya kullanımını özendirme (drugs); silah satışı/temini veya silahla tehdit (weapons);
   çocukların cinselleştirilmesi, rıza dışı cinsel içerik veya cinsel istismar (sexual_abuse);
   açık/pornografik cinsel içerik (sexual); başkasının kişisel bilgilerini (telefon, adres, TC no) ifşa etme (doxxing).
-- "sensitive": yayınlanabilir ama hassas; okuyucuya uyarı perdesiyle gösterilir:
+- "sensitive": daha hafif ama yine de topluluk kurallarına aykırı içerik (yayınlanmaz):
   her türlü küfür ve argo, hedefli ya da hedefsiz (kısaltmalar ve gizlenmiş yazımlar dahil: "amk", "aq", "s.ktir") (profanity);
   küfürlü tartışma veya bir kişiyi hedef alan hakaret (insult); alkol veya tütün içeriği (alcohol_tobacco);
   cinsel ima (sexual); şiddet içeren kara mizah (violence); düşmanca ironi veya gri alanda kalan diğer içerik.

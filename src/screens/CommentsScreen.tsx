@@ -29,10 +29,8 @@ import {
   isPendingModeration,
   blockedNoticeFrom,
   showInReviewAlert,
-  showSensitiveAlert,
 } from "../firebase/moderation";
 import { showBlockedNotice } from "../firebase/appeals";
-import { SensitiveCommentText } from "../components/SensitiveContentGate";
 
 export default function CommentsModal({ route, navigation }: any) {
   const { postId } = route.params;
@@ -86,7 +84,6 @@ export default function CommentsModal({ route, navigation }: any) {
       const result = await createComment(postId, commentText);
       Keyboard.dismiss();
       if (result.inReview) showInReviewAlert(result.message);
-      else if (result.sensitive) showSensitiveAlert(result.message);
     } catch (error) {
       if (isContentBlocked(error)) {
         setText(commentText); // Kullanıcı düzeltebilsin
@@ -216,7 +213,7 @@ export default function CommentsModal({ route, navigation }: any) {
                     </View>
 
                     <Text style={styles.commentText}>
-                      <SensitiveCommentText comment={item} isOwner={isOwner} />
+                      {item.text}
                     </Text>
                   </View>
                 );

@@ -20,7 +20,6 @@ import {
   isContentBlocked,
   blockedNoticeFrom,
   showInReviewAlert,
-  showSensitiveAlert,
 } from "../firebase/moderation";
 import { showBlockedNotice } from "../firebase/appeals";
 import { Ionicons } from "@expo/vector-icons";
@@ -148,8 +147,6 @@ export default function PostModalScreen({ navigation }: any) {
 
       if (result?.inReview) {
         showInReviewAlert(result.message, () => navigation.goBack());
-      } else if (result?.sensitive) {
-        showSensitiveAlert(result.message, () => navigation.goBack());
       } else {
         navigation.goBack();
       }

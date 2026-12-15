@@ -6,7 +6,6 @@ import { classifyText } from "./gemini.js";
 import type { StorageRef } from "./paths.js";
 import {
   IMAGE_ERROR_DECISION,
-  blocksProfanity,
   combine,
   decideImage,
   decideText,
@@ -30,7 +29,7 @@ import { checkWordlist } from "./wordlist-tr.js";
 export type ModerationInput = {
   texts: string[];
   images: StorageRef[];
-  /** Yayın yüzeyi; verilmezse "post" kuralları geçerlidir. */
+  /** Yayın yüzeyi. Kurallar artık yüzeyden bağımsız; geriye dönük uyumluluk için kabul edilir. */
   surface?: Surface;
 };
 
@@ -59,7 +58,7 @@ export async function moderate(
   const texts = input.texts.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean);
 
   const [text, images] = await Promise.all([
-    texts.length > 0 ? moderateTexts(texts, input.surface ?? "post", opts) : Promise.resolve(null),
+    texts.length > 0 ? moderateTexts(texts, opts) : Promise.resolve(null),
     Promise.all(
       input.images.map(async (ref) => ({ ref, decision: await moderateImage(ref) }))
     ),
@@ -73,7 +72,6 @@ export async function moderate(
 
 async function moderateTexts(
   texts: string[],
-  surface: Surface,
   opts: ModerationOptions
 ): Promise<PartDecision> {
   const profanity = new Set<string>();
@@ -87,13 +85,12 @@ async function moderateTexts(
   }
   const wordlist = { profanity: [...profanity], threat: [...threat], mild: [...mild] };
 
-  // Tehdit kalıbı zaten engelliyorsa Gemini kotası harcanmaz. Küfür isabetinde (perdeli
-  // yüzeylerde) Gemini yine çağrılır: küfürlü metin ayrıca tehdit/nefret içeriyorsa engellenmeli.
+  // Tehdit kalıbı zaten engelliyorsa Gemini kotası harcanmaz.
   if (wordlist.threat.length > 0) {
     return { verdict: "block", reasons: ["text.wordlist=threat"] };
   }
-  // Küfürün engellendiği yüzeyde (yorum) kelime listesi isabeti yeterli, Gemini çağrılmaz.
-  if (wordlist.profanity.length > 0 && blocksProfanity(surface)) {
+  // Küfür her yüzeyde engellenir; kelime listesi isabeti yeterli, Gemini çağrılmaz.
+  if (wordlist.profanity.length > 0) {
     return { verdict: "block", reasons: ["text.wordlist=profanity"] };
   }
 
@@ -123,7 +120,7 @@ async function moderateTexts(
     }
   }
 
-  return decideText(wordlist, ai, surface);
+  return decideText(wordlist, ai);
 }
 
 /* ---------------- GÖRSEL ---------------- */

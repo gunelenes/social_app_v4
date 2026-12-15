@@ -15,10 +15,9 @@ import { collection as col, doc, limit, onSnapshot, orderBy, query } from "fireb
 import { auth, db } from "../firebase/firebaseConfig";
 import { votePollSingleChoice } from "../firebase/posts";
 import { subscribeMyFacultyPollVote, voteFacultyPollOnce } from "../firebase/facultyPosts";
-import { isHiddenByModeration, isPendingModeration, isSensitive, sensitiveReason } from "../firebase/moderation";
+import { isHiddenByModeration, isPendingModeration } from "../firebase/moderation";
 import { useSafety } from "../context/SafetyContext";
 import { downloadAndShareFile } from "../utils/downloadFile";
-import SensitiveContentGate, { SensitiveCommentText } from "../components/SensitiveContentGate";
 import PendingBanner from "../components/PendingBanner";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import ReactionBar from "../components/ReactionBar";
@@ -168,7 +167,6 @@ export default function PostDetailScreen({ route, navigation }: any) {
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.card}>
           {isMyPost && isPendingModeration(post) && <PendingBanner />}
-          {isMyPost && isSensitive(post) && <PendingBanner variant="sensitive" />}
 
           {/* Header */}
           <View style={styles.cardHeader}>
@@ -215,13 +213,7 @@ export default function PostDetailScreen({ route, navigation }: any) {
 
           {/* Content */}
           <View style={styles.content}>
-            <SensitiveContentGate
-              active={isSensitive(post) && !isMyPost}
-              id={post.id}
-              reason={sensitiveReason(post)}
-              imageUrl={post.type === "image" ? post.image_url : undefined}
-              onReport={() => openPostOptions("reason")}
-            >
+            <>
               {post.type !== "poll" && !!post.text && <Text style={styles.text}>{post.text}</Text>}
 
               {post.type === "image" && !!post.image_url && (
@@ -280,7 +272,7 @@ export default function PostDetailScreen({ route, navigation }: any) {
                   <Text style={styles.totalVotes}>Toplam {totalVotes} oy</Text>
                 </View>
               )}
-            </SensitiveContentGate>
+            </>
           </View>
 
           {/* Footer */}
@@ -313,7 +305,7 @@ export default function PostDetailScreen({ route, navigation }: any) {
                         <Text style={styles.commentUsername} onPress={() => openProfile(c.user_id)}>
                           @{c.username}
                         </Text>{" "}
-                        <SensitiveCommentText comment={c} isOwner={isMyComment} />
+                        {c.text}
                       </Text>
                     </View>
                   </View>

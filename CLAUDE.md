@@ -45,7 +45,7 @@ Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 | `public_requests` (giriş ekranı talepleri, oturumsuz) | `contact_email` | `created_at` |
 | `app_config/access` (erişim ayarı, tek belge) | — | `updated_at` |
 | `blocked_contents` (karar bekleyen engel, yalnızca sunucu yazar) | `user_id` | `created_at` |
-| `moderation_appeals` ("Bize Bildir" itirazları, yalnızca sunucu/admin yazar) | `user_id` | `created_at` |
+| `moderation_appeals` ("Bize Bildir" itirazları, yalnızca sunucu/admin yazar; panel sorgusu `type`+`status`+`created_at` indeksini kullanır) | `user_id` | `created_at` |
 
 `posts` ve `faculty_posts` belgelerindeki `comment_count` yalnızca sunucuda tutulur (`functions/src/postCleanup.ts`); kural istemcinin bu alanı yazmasını reddeder. Paylaşım silinince yorumlar, oylar ve sahibinin klasöründeki görsel/dosya `cleanupDeletedPost` ile temizlenir. Yorumu yazan veya gönderinin sahibi silebilir.
 
@@ -80,17 +80,14 @@ firebase deploy --only functions
   - **Callable `moderateContent`:** Uygulama içerik yazmadan önce `src/firebase/moderation.ts` → `assertContentAllowed` ile bunu çağırır. Yüzeyi `surface` parametresiyle iletir (yorumlarda `"comment"`); verilmezse `"post"` kuralları geçerlidir.
   - **Firestore tetikleyicileri (`triggers.ts`):** `posts`, `faculty_posts`, `posts/*/comments`, `listings` ve `users` koleksiyonlarındaki içeriği tekrar denetler. Asıl güvence budur.
 - **İstemciden yeni bir içerik yazma yolu eklenirse** hem `assertContentAllowed` çağrısını hem de `triggers.ts`'e bir tetikleyiciyi eklemeyi unutma.
-- Kararlar `allow` / `sensitive` / `review` / `block` olarak verilir (sırası bu, `stricter()` en serti seçer). Eşiklerin hepsi `functions/src/moderation/policy.ts` içindeki `THRESHOLDS`'ta.
-  - `block`: tehdit, nefret söylemi, şiddet, uyuşturucu, silah, cinsel istismar, açık cinsel içerik, kişisel bilgi ifşası; görselde adult/violence `LIKELY` ve üstü.
-  - `sensitive`: her türlü küfür ve argo (kelime listesi dahil), hakaret, alkol/tütün, cinsel ima, gri alan; görselde racy `LIKELY` ve üstü. İçerik yayınlanır, akışta perdeli görünür. **İstisna:** yorumlarda (`surface: "comment"`) küfür/argo (kelime listesi veya Gemini `profanity`) doğrudan `block` olur; yüzey listesi `THRESHOLDS.text.profanityBlockSurfaces`.
+- Kararlar `allow` / `review` / `block` olarak verilir (sırası bu, `stricter()` en serti seçer). Eşiklerin hepsi `functions/src/moderation/policy.ts` içindeki `THRESHOLDS`'ta. **"Hassas içerik" (perdeyle yayınlama) seçeneği yok:** uygunsuz bulunan her şey her yüzeyde `block` olur.
+  - `block`: tehdit, nefret söylemi, şiddet, uyuşturucu, silah, cinsel istismar, açık cinsel içerik ve cinsel ima, kişisel bilgi ifşası, her türlü küfür ve argo, hakaret, alkol/tütün, gri alan (Gemini `severe` ve `sensitive` katmanları); görselde adult/violence/racy `LIKELY` ve üstü.
   - `review`: yalnızca teknik belirsizlik (görsel taranamadı, dış URL, Gemini "severe" ama güveni 0.7'nin altında).
-- Kelime listesi `wordlist-tr.ts`'te: `profanity` isabeti → sensitive (yorumda block), `threat` (tehdit kalıbı) → block. Yeni bir kalıp ekledikten sonra `npm test` çalıştır: masum kelimeler listesi yanlış pozitifleri yakalar.
+- Kelime listesi `wordlist-tr.ts`'te: `profanity` ve `threat` isabetleri → block. Yeni bir kalıp ekledikten sonra `npm test` çalıştır: masum kelimeler listesi yanlış pozitifleri yakalar.
 - Gemini yanıt şeması (severity/category) değişirse `moderate.ts` → `TEXT_SCHEMA_VERSION` değerini artır, yoksa eski önbellek sonuçları kullanılır.
 - Denetlenen dokümana `moderation: { status, reason, reasons, content_hash, checked_at }` alanı yazılır.
-  - `status` değerleri: `allowed`, `sensitive` (yayında, perdeli), `pending` (gizli, incelemede) veya `approved` (admin onayladı).
-  - `reason`: kısa Türkçe sebep ("küfür/argo", "alkol/tütün"…), perdede gösterilir.
-  - `sensitive` içerik akış kartlarında `SensitiveContentGate` ile, yorumlarda `SensitiveCommentText` ile perdelenir. "Yine de Göster" durumu oturumluktur (`SafetyContext.revealedIds`). Perdedeki "Şikayet Et", `PostOptionsSheet`'i `initialStep="reason"` ile açar. Sahibi perde görmez, `PendingBanner variant="sensitive"` görür.
-  - `listings` ve `users` için perde yok: orada `sensitive` sonuç `pending` olarak yazılır.
+  - `status` değerleri: `allowed`, `pending` (gizli, incelemede) veya `approved` (admin onayladı). Eski kayıtlarda `sensitive` olabilir: istemcide `isPendingModeration` bunu da incelemedeki içerik gibi sayar (başkalarından gizlenir, sahibi "İncelemede" şeridini görür).
+  - `reason`: kısa Türkçe sebep ("küfür/argo", "alkol/tütün"…), itiraz kaydında ve admin panelinde gösterilir.
   - `pending` olan içerik okuma tarafında `isHiddenByModeration` ile başkalarından gizlenir.
   - `posts` için ayrıca `is_active: false` yapılır.
 - `moderation_queue` (inceleme kuyruğu) ve `moderation_cache` koleksiyonlarına yalnızca Admin SDK erişir.
@@ -108,7 +105,7 @@ firebase deploy --only functions
 - Token'lar ve tercihler `users/{uid}/private/push` belgesinde: `expoPushTokens`, `notification_prefs { comments, polls }` (alan yoksa açık). İstemci: `src/notifications/push.ts`.
 - DM: `functions/src/notifications.ts` → `onDirectMessageCreated` (Android kanalı `messages`).
 - Yorum / anket: `functions/src/socialNotifications.ts` (Android kanalı `social`). Kendi gönderisi, iki yönlü engel, sahibinin sessize aldığı kişi, incelemedeki gönderi ve kapalı tercih bildirim üretmez.
-  - Yorum bildirimi moderasyon yorumu görünür yaptığında gider (`allowed` / `sensitive` / `approved`); `sensitive` yorumun metni bildirimde gösterilmez.
+  - Yorum bildirimi moderasyon yorumu görünür yaptığında gider (`allowed` / `approved`).
   - `posts` anketinde oy `voted_user_ids` dizisinde: yalnızca yazan kişinin (`authId`) kendi eklenmesi sayılır. `faculty_posts` anketinde oy `votes/{uid}` belgesi (`voteFacultyPollOnce`, tek oy, değiştirilemez).
   - Spam sınırları `notification_throttle` koleksiyonunda (yalnızca Admin SDK): aynı kişinin aynı gönderiye yorumu 10 dakikada bir, anket gönderi başına saatte bir özet, alıcı başına saatte en fazla 20. Belgelerdeki `expires_at` için Console'da TTL politikası açılabilir.
 - Bildirime dokununca `data.type`'a göre `Chat` veya `PostDetail` (`{ collection, postId }`) açılır. Yeni bir bildirim türü eklenirse `openFromResponse`'u da güncelle.

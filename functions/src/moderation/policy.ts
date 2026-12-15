@@ -2,15 +2,17 @@ import type { WordlistResult } from "./wordlist-tr.js";
 
 /*
  * Moderasyon kararı (hafiften serte):
- *   allow     → yayınla
- *   sensitive → yayınla, akışta "hassas içerik" perdesiyle göster (küfür, argo, alkol/tütün, gri alan)
- *               Yorumlarda küfür/argo perdelenmez, doğrudan engellenir (THRESHOLDS.text.profanityBlockSurfaces).
- *   review    → gizle + incelemeye al (yalnızca teknik belirsizlik: görsel taranamadı, Gemini emin değil)
- *   block     → yayınlama (tehdit, nefret, şiddet, uyuşturucu, silah, cinsel istismar, açık cinsel içerik, ifşa)
+ *   allow  → yayınla
+ *   review → gizle + incelemeye al (yalnızca teknik belirsizlik: görsel taranamadı, Gemini emin değil)
+ *   block  → yayınlama. Uygunsuz bulunan her şey: tehdit, nefret, şiddet, uyuşturucu, silah, cinsel
+ *            istismar, cinsel içerik/ima, açık giyim, ifşa, küfür/argo, hakaret, alkol/tütün, gri alan.
+ *            Paylaşım ve yorumda kullanıcı "Bize Bildir" ile itiraz edebilir (appeals.ts).
+ * "Hassas içerik" (perdeyle yayınlama) seçeneği kaldırıldı; eski kayıtlardaki
+ * moderation.status = "sensitive" istemcide incelemedeki içerik gibi gizlenir.
  * Bütün eşikler burada. İlk haftaların moderation_queue kayıtlarına bakarak ayarla.
  */
 
-export type Verdict = "allow" | "sensitive" | "review" | "block";
+export type Verdict = "allow" | "review" | "block";
 
 export const LIKELIHOODS = [
   "UNKNOWN",
@@ -56,29 +58,26 @@ export type TextAiResult = {
   reason: string;
 };
 
-type ImageRule = { sensitive: Likelihood | null; block: Likelihood | null };
+type ImageRule = { block: Likelihood };
 
 export const THRESHOLDS = {
   image: {
-    // Müstehcenlik ve şiddet LIKELY seviyesinde de doğrudan engellenir.
-    adult: { sensitive: null, block: "LIKELY" },
-    violence: { sensitive: null, block: "LIKELY" },
-    // Açık giyim engellenmez, hassas perdeyle gösterilir.
-    racy: { sensitive: "LIKELY", block: null },
+    // Müstehcenlik, şiddet ve açık giyim LIKELY seviyesinde doğrudan engellenir.
+    adult: { block: "LIKELY" },
+    violence: { block: "LIKELY" },
+    racy: { block: "LIKELY" },
     // medical ve spoof bilerek yok: tıp öğrencilerinin anatomi görselleri engellenmesin.
   } satisfies Record<string, ImageRule>,
   text: {
     /** Gemini "severe" dese bile güveni bunun altındaysa engel yerine incelemeye alınır. */
     severeMinConfidence: 0.7,
-    /** Bu yüzeylerde küfür/argo perdelenmez, doğrudan engellenir. */
-    profanityBlockSurfaces: ["comment"] as readonly Surface[],
   },
 };
 
 export type PartDecision = { verdict: Verdict; reasons: string[] };
 
 const rank = (l: Likelihood) => LIKELIHOODS.indexOf(l);
-const VERDICT_RANK: Record<Verdict, number> = { allow: 0, sensitive: 1, review: 2, block: 3 };
+const VERDICT_RANK: Record<Verdict, number> = { allow: 0, review: 1, block: 2 };
 
 export const stricter = (a: Verdict, b: Verdict): Verdict =>
   VERDICT_RANK[a] >= VERDICT_RANK[b] ? a : b;
@@ -91,11 +90,8 @@ export function decideImage(scores: SafeSearchScores): PartDecision {
     ImageRule,
   ][]) {
     const level = scores[category];
-    if (rule.block && rank(level) >= rank(rule.block)) {
+    if (rank(level) >= rank(rule.block)) {
       verdict = stricter(verdict, "block");
-      reasons.push(`image.${category}=${level}`);
-    } else if (rule.sensitive && rank(level) >= rank(rule.sensitive)) {
-      verdict = stricter(verdict, "sensitive");
       reasons.push(`image.${category}=${level}`);
     }
   }
@@ -108,25 +104,17 @@ export const IMAGE_ERROR_DECISION = (code: string): PartDecision => ({
   reasons: [`image.error=${code}`],
 });
 
-/** Küfür/argo bu yüzeyde engellenir mi? */
-export const blocksProfanity = (surface: Surface) =>
-  THRESHOLDS.text.profanityBlockSurfaces.includes(surface);
-
-export function decideText(
-  wordlist: WordlistResult,
-  ai: TextAiResult | null,
-  surface: Surface = "post"
-): PartDecision {
+/** Yüzeyden bağımsız: uygunsuz bulunan metin her yerde engellenir. */
+export function decideText(wordlist: WordlistResult, ai: TextAiResult | null): PartDecision {
   let verdict: Verdict = "allow";
   const reasons: string[] = [];
-  const profanityVerdict: Verdict = blocksProfanity(surface) ? "block" : "sensitive";
 
   if (wordlist.threat.length > 0) {
     verdict = "block";
     reasons.push("text.wordlist=threat");
   }
   if (wordlist.profanity.length > 0) {
-    verdict = stricter(verdict, profanityVerdict);
+    verdict = stricter(verdict, "block");
     reasons.push("text.wordlist=profanity");
   }
 
@@ -137,7 +125,8 @@ export function decideText(
       verdict = stricter(verdict, v);
       reasons.push(tag);
     } else if (ai.severity === "sensitive") {
-      verdict = stricter(verdict, ai.category === "profanity" ? profanityVerdict : "sensitive");
+      // Gemini'nin "sensitive" katmanı (küfür, hakaret, alkol/tütün, ima, gri alan) da engellenir.
+      verdict = stricter(verdict, "block");
       reasons.push(tag);
     }
   } else {
@@ -192,9 +181,6 @@ export function userMessage(decision: PartDecision): string {
 
   if (decision.verdict === "block") {
     return `İçeriğin ${what} barındırdığı için yayınlanmadı. Topluluk kurallarını Ayarlar → Topluluk kuralları bölümünden okuyabilirsin.`;
-  }
-  if (decision.verdict === "sensitive") {
-    return `İçeriğin yayınlandı ama hassas içerik olarak işaretlendi (${what}). Diğer kullanıcılar onu bir uyarı perdesiyle görecek.`;
   }
   return `İçeriğin incelemeye alındı (${what} olabilir). Onaylanana kadar yalnızca sen görebilirsin.`;
 }

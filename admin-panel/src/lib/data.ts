@@ -558,12 +558,19 @@ export type AppealStatus = "pending" | "approved";
 
 export async function listAppeals({ type, status }: { type: AppealType; status: AppealStatus }) {
   await requireAdmin();
-  const snap = await adminDb()
-    .collection("moderation_appeals")
-    .orderBy("created_at", "desc")
-    .limit(500)
-    .get();
-  const all = snap.docs.map((d) => {
+  const appeals = adminDb().collection("moderation_appeals");
+  // Bileşik indeks: type + status + created_at desc (firestore.indexes.json).
+  const [snap, postCount, commentCount] = await Promise.all([
+    appeals
+      .where("type", "==", type)
+      .where("status", "==", status)
+      .orderBy("created_at", "desc")
+      .limit(200)
+      .get(),
+    count(appeals.where("type", "==", "post").where("status", "==", "pending")),
+    count(appeals.where("type", "==", "comment").where("status", "==", "pending")),
+  ]);
+  const items = snap.docs.map((d) => {
     const x = d.data();
     const payload = (x.payload ?? {}) as Record<string, unknown>;
     return {
@@ -589,11 +596,7 @@ export async function listAppeals({ type, status }: { type: AppealType; status: 
     };
   });
 
-  const counts = {
-    post: all.filter((a) => a.type === "post" && a.status === "pending").length,
-    comment: all.filter((a) => a.type === "comment" && a.status === "pending").length,
-  };
-  const items = all.filter((a) => a.type === type && a.status === status);
+  const counts = { post: postCount, comment: commentCount };
 
   // Güncel profil (kullanıcı adı değişmiş olabilir); yoksa itiraz anındaki kopya.
   const uids = [...new Set(items.map((i) => i.userId).filter(Boolean))];

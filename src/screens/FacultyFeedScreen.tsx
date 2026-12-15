@@ -33,12 +33,9 @@ import { useSafety } from "../context/SafetyContext";
 import {
   isHiddenByModeration,
   isPendingModeration,
-  isSensitive,
-  sensitiveReason,
 } from "../firebase/moderation";
 import PendingBanner from "../components/PendingBanner";
 import { useSectionDomains } from "../context/AccessContext";
-import SensitiveContentGate, { SensitiveCommentText } from "../components/SensitiveContentGate";
 
 export default function FacultyFeedScreen({ navigation }: any) {
   const [posts, setPosts] = useState<any[]>([]);
@@ -336,7 +333,6 @@ const FacultyPostCard = memo(function FacultyPostCard({
   return (
     <View style={styles.card}>
       {isMyPost && isPendingModeration(item) && <PendingBanner />}
-      {isMyPost && isSensitive(item) && <PendingBanner variant="sensitive" />}
       {/* Header */}
       <View style={styles.cardHeader}>
       <TouchableOpacity
@@ -397,13 +393,7 @@ const FacultyPostCard = memo(function FacultyPostCard({
 
       {/* Content */}
       <View style={styles.content}>
-        <SensitiveContentGate
-          active={isSensitive(item) && !isMyPost}
-          id={item.id}
-          reason={sensitiveReason(item)}
-          imageUrl={item.type === "image" ? item.image_url : undefined}
-          onReport={() => onOpenOptions(item, "reason")}
-        >
+        <>
         {item.type === "note" && <Text style={styles.text}>{item.text}</Text>}
 
         {item.type === "image" && (
@@ -478,7 +468,7 @@ const FacultyPostCard = memo(function FacultyPostCard({
             </View>
           </View>
         )}
-        </SensitiveContentGate>
+        </>
       </View>
 
       {/* Stats Footer */}
@@ -528,7 +518,7 @@ const FacultyPostCard = memo(function FacultyPostCard({
                     >
                       @{c.username}
                     </Text>{" "}
-                    <SensitiveCommentText comment={c} isOwner={isMyComment} />
+                    {c.text}
                   </Text>
                 </View>
               </View>

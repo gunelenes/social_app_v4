@@ -30,8 +30,8 @@ describe("görsel eşikleri", () => {
     [{ violence: "LIKELY" }, "block"],
     [{ violence: "VERY_LIKELY" }, "block"],
     [{ racy: "POSSIBLE" }, "allow"],
-    [{ racy: "LIKELY" }, "sensitive"],
-    [{ racy: "VERY_LIKELY" }, "sensitive"],
+    [{ racy: "LIKELY" }, "block"],
+    [{ racy: "VERY_LIKELY" }, "block"],
     [{ medical: "VERY_LIKELY" }, "allow"],
     [{ spoof: "VERY_LIKELY" }, "allow"],
   ] as const)("%o → %s", (over, expected) => {
@@ -40,8 +40,11 @@ describe("görsel eşikleri", () => {
 });
 
 describe("metin kararı", () => {
-  it("kelime listesindeki küfür hassas olarak işaretlenir, engellenmez", () => {
-    expect(decideText({ profanity: ["amk"], threat: [], mild: [] }, null).verdict).toBe("sensitive");
+  it("kelime listesindeki küfür engellenir", () => {
+    const d = decideText({ profanity: ["amk"], threat: [], mild: [] }, null);
+    expect(d.verdict).toBe("block");
+    expect(shortReason(d)).toBe("küfür/argo");
+    expect(userMessage(d)).toContain("yayınlanmadı");
   });
 
   it("kelime listesindeki tehdit kalıbı engeller", () => {
@@ -66,9 +69,16 @@ describe("metin kararı", () => {
     expect(d.verdict).toBe("review");
   });
 
-  it("Gemini sensitive hassas olarak işaretler", () => {
+  it.each(["alcohol_tobacco", "profanity", "insult", "sexual", "violence"] as const)(
+    "Gemini sensitive:%s de engeller (hassas içerik seçeneği yok)",
+    (category) => {
+      const d = decideText(noWords, { severity: "sensitive", category, confidence: 0.8, reason: "" });
+      expect(d.verdict).toBe("block");
+    }
+  );
+
+  it("Gemini sensitive kısa sebebi korunur", () => {
     const d = decideText(noWords, { severity: "sensitive", category: "alcohol_tobacco", confidence: 0.8, reason: "" });
-    expect(d.verdict).toBe("sensitive");
     expect(shortReason(d)).toBe("alkol/tütün");
   });
 
@@ -80,68 +90,31 @@ describe("metin kararı", () => {
     }
   );
 
-  it("yorumda kelime listesindeki küfür doğrudan engellenir", () => {
-    const d = decideText({ profanity: ["amk"], threat: [], mild: [] }, null, "comment");
-    expect(d.verdict).toBe("block");
-    expect(shortReason(d)).toBe("küfür/argo");
-    expect(userMessage(d)).toContain("yayınlanmadı");
-  });
-
-  it("yorumda Gemini sensitive:profanity (argo) engellenir", () => {
-    const d = decideText(
-      noWords,
-      { severity: "sensitive", category: "profanity", confidence: 0.8, reason: "" },
-      "comment"
-    );
-    expect(d.verdict).toBe("block");
-  });
-
-  it("yorumda küfür dışındaki hassas içerik perdeli kalır", () => {
-    const d = decideText(
-      noWords,
-      { severity: "sensitive", category: "alcohol_tobacco", confidence: 0.8, reason: "" },
-      "comment"
-    );
-    expect(d.verdict).toBe("sensitive");
-  });
-
-  it.each(["post", "listing", "profile"] as const)("%s yüzeyinde küfür hassas kalır", (surface) => {
-    expect(decideText({ profanity: ["amk"], threat: [], mild: [] }, null, surface).verdict).toBe(
-      "sensitive"
-    );
-    const d = decideText(
-      noWords,
-      { severity: "sensitive", category: "profanity", confidence: 0.8, reason: "" },
-      surface
-    );
-    expect(d.verdict).toBe("sensitive");
-  });
-
   it("Gemini yoksa yalnızca kelime listesi geçerlidir", () => {
     expect(decideText(noWords, null).verdict).toBe("allow");
   });
 });
 
 describe("birleştirme ve mesaj", () => {
-  it("sıralama: allow < sensitive < review < block", () => {
-    expect(stricter("allow", "sensitive")).toBe("sensitive");
-    expect(stricter("sensitive", "review")).toBe("review");
+  it("sıralama: allow < review < block", () => {
+    expect(stricter("allow", "review")).toBe("review");
     expect(stricter("review", "block")).toBe("block");
-    expect(stricter("sensitive", "allow")).toBe("sensitive");
+    expect(stricter("block", "allow")).toBe("block");
   });
 
-  it("taranamayan görsel hassas metni incelemeye çeker", () => {
-    const d = combine([
-      { verdict: "sensitive", reasons: ["text.wordlist=profanity"] },
-      { verdict: "review", reasons: ["image.error=vision"] },
-    ]);
-    expect(d.verdict).toBe("review");
-  });
-
-  it("sensitive mesajı perdeden bahseder", () => {
-    const d = { verdict: "sensitive" as const, reasons: ["text.wordlist=profanity"] };
-    expect(userMessage(d)).toContain("hassas");
-    expect(shortReason(d)).toBe("küfür/argo");
+  it("taranamayan görsel temiz metni incelemeye çeker, engeli düşürmez", () => {
+    expect(
+      combine([
+        { verdict: "allow", reasons: [] },
+        { verdict: "review", reasons: ["image.error=vision"] },
+      ]).verdict
+    ).toBe("review");
+    expect(
+      combine([
+        { verdict: "block", reasons: ["text.wordlist=profanity"] },
+        { verdict: "review", reasons: ["image.error=vision"] },
+      ]).verdict
+    ).toBe("block");
   });
 
   it("allow için kısa sebep boştur", () => {

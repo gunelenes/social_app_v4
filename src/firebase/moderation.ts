@@ -9,8 +9,6 @@ import type { AppealDraft, BlockedNotice } from "./appeals";
  *
  * İçerik yazılmadan önce `moderateContent` Cloud Function'ı çağrılır:
  *   allow     → normal devam
- *   sensitive → içerik yazılır, sunucu "hassas" işaretler (moderation.status = "sensitive");
- *               akışta başkalarına uyarı perdesiyle görünür
  *   review    → içerik yazılır ama sunucu onu gizler (moderation.status = "pending")
  *   block     → içerik yazılmaz. Paylaşım/yorumda kullanıcıya "Bize Bildir" uyarısı çıkar
  *               (src/firebase/appeals.ts); dosyalar kullanıcı karar verince silinir.
@@ -21,9 +19,10 @@ import type { AppealDraft, BlockedNotice } from "./appeals";
  * ya da bu çağrı başarısız olsa da içerik sunucuda tekrar denetlenir.
  */
 
-export type ModerationVerdict = "allow" | "sensitive" | "review" | "block";
+/** "Hassas içerik" (perdeyle yayınlama) yok: uygunsuz bulunan her şey engellenir. */
+export type ModerationVerdict = "allow" | "review" | "block";
 
-/** İçeriğin yayınlanacağı yer. Yorumlarda küfür/argo perdelenmez, doğrudan engellenir. */
+/** İçeriğin yayınlanacağı yer. */
 export type ModerationSurface = "post" | "comment" | "listing" | "profile";
 
 export type ModerationResult = {
@@ -84,7 +83,6 @@ export async function checkContent(input: {
     if (
       data?.verdict === "block" ||
       data?.verdict === "review" ||
-      data?.verdict === "sensitive" ||
       data?.verdict === "allow"
     ) {
       return data;
@@ -113,15 +111,14 @@ export async function discardUploads(paths: (string | undefined | null)[]) {
  * Denetimi yapar; engellenirse ContentBlockedError fırlatır. `appealDraft` verilmişse
  * (paylaşım, yorum) dosyalar silinmez, hatayla birlikte döner: kullanıcı "Bize Bildir"
  * diyebilir. Verilmemişse dosyalar hemen silinir.
- * İncelemeye alındıysa `inReview`, hassas işaretlendiyse `sensitive` true döner:
- * içerik yazılır, kullanıcıya bilgi verilmeli.
+ * İncelemeye alındıysa `inReview` true döner: içerik yazılır, kullanıcıya bilgi verilmeli.
  */
 export async function assertContentAllowed(input: {
   texts?: (string | undefined | null)[];
   imagePaths?: (string | undefined | null)[];
   surface?: ModerationSurface;
   appealDraft?: AppealDraft;
-}): Promise<{ inReview: boolean; sensitive: boolean; message: string }> {
+}): Promise<{ inReview: boolean; message: string }> {
   const result = await checkContent(input);
   if (result.verdict === "block") {
     const uploads = (input.imagePaths ?? []).filter((p): p is string => !!p);
@@ -131,18 +128,8 @@ export async function assertContentAllowed(input: {
       input.appealDraft ? { draft: input.appealDraft, uploads } : undefined
     );
   }
-  if (result.verdict === "sensitive") {
-    return {
-      inReview: false,
-      sensitive: true,
-      message:
-        result.message ||
-        "İçeriğin yayınlandı ama hassas içerik olarak işaretlendi. Diğer kullanıcılar onu bir uyarı perdesiyle görecek.",
-    };
-  }
   return {
     inReview: result.verdict === "review",
-    sensitive: false,
     message:
       result.message || "İçeriğin incelemeye alındı. Onaylanana kadar yalnızca sen görebilirsin.",
   };
@@ -154,13 +141,14 @@ export const showBlockedAlert = (e: ContentBlockedError) =>
 export const showInReviewAlert = (message: string, onOk?: () => void) =>
   Alert.alert("İncelemeye alındı", message, [{ text: "Tamam", onPress: onOk }]);
 
-export const showSensitiveAlert = (message: string, onOk?: () => void) =>
-  Alert.alert("Hassas içerik olarak işaretlendi", message, [{ text: "Tamam", onPress: onOk }]);
-
 /* ---------------- OKUMA TARAFI ---------------- */
 
-/** Sunucu tetikleyicisinin gizlediği (incelemedeki) içerik mi? */
-export const isPendingModeration = (item: any) => item?.moderation?.status === "pending";
+/**
+ * Sunucu tetikleyicisinin gizlediği (incelemedeki) içerik mi? Eski "sensitive" kayıtlar da
+ * (hassas içerik seçeneği kaldırıldı) incelemedeki içerik gibi ele alınır: başkalarından gizlenir.
+ */
+export const isPendingModeration = (item: any) =>
+  item?.moderation?.status === "pending" || item?.moderation?.status === "sensitive";
 
 /**
  * İncelemedeki içerik başkalarından gizlenir, sahibine görünür.
@@ -169,9 +157,3 @@ export const isPendingModeration = (item: any) => item?.moderation?.status === "
 export const isHiddenByModeration = (item: any, ownerId?: string | null) =>
   isPendingModeration(item) && ownerId !== auth.currentUser?.uid;
 
-/** Sunucunun "hassas" olarak işaretlediği (yayında, perdeli gösterilecek) içerik mi? */
-export const isSensitive = (item: any) => item?.moderation?.status === "sensitive";
-
-/** Perdede gösterilecek kısa sebep ("küfür/argo", "alkol/tütün"…). */
-export const sensitiveReason = (item: any): string =>
-  typeof item?.moderation?.reason === "string" ? item.moderation.reason : "";
