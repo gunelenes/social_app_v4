@@ -15,9 +15,9 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
 import * as DocumentPicker from "expo-document-picker";
-import { auth, db, storage } from "../firebase/firebaseConfig";
+import { auth, db } from "../firebase/firebaseConfig";
 import { doc, getDoc } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { uploadOneWithProgress } from "../firebase/uploads";
 import { createFacultyPost } from "../firebase/facultyPosts";
 import {
   isContentBlocked,
@@ -26,6 +26,7 @@ import {
 } from "../firebase/moderation";
 import { showBlockedNotice } from "../firebase/appeals";
 import { compressImageForUpload } from "../utils/imageCompression";
+import UploadProgress, { useUploadProgress } from "../components/UploadProgress";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -46,6 +47,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
   const [file, setFile] = useState<FileObject | null>(null);
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [loading, setLoading] = useState(false);
+  const upload = useUploadProgress();
 
   // User data
   const [faculty, setFaculty] = useState("");
@@ -129,12 +131,17 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
     const response = await fetch(uri);
     const blob = await response.blob();
 
-    const fileRef = ref(storage, path);
-    await uploadBytes(fileRef, blob, {
-      contentType: mimeType || "application/octet-stream",
-    });
+    // Canlı yükleme yüzdesi (0–100)
+    return uploadOneWithProgress(
+      { path, blob, contentType: mimeType || "application/octet-stream" },
+      upload.onProgress
+    );
+  };
 
-    return await getDownloadURL(fileRef);
+  /** Yükleme bitti: "İçerik kontrol ediliyor..." göster, AI moderasyonla birlikte kaydet. */
+  const createWithCheck = (data: Parameters<typeof createFacultyPost>[0]) => {
+    upload.checking();
+    return createFacultyPost(data);
   };
 
   const addPollOption = () => {
@@ -159,6 +166,8 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
       return;
     }
 
+    // Çift dokunuşta ikinci gönderim başlamasın
+    if (!upload.lock()) return;
     try {
       setLoading(true);
       const uid = auth.currentUser!.uid;
@@ -169,7 +178,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           Alert.alert("Hata", "Gönderi boş olamaz");
           return;
         }
-        result = await createFacultyPost({
+        result = await createWithCheck({
           type: "note",
           text,
           faculty,
@@ -185,12 +194,13 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           return;
         }
 
+        upload.preparing();
         const imagePath = `faculty_images/${uid}/${Date.now()}.jpg`;
         // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
         const compressedUri = await compressImageForUpload(imageUri);
         const imageUrl = await uploadFile(compressedUri, imagePath, "image/jpeg");
 
-        result = await createFacultyPost({
+        result = await createWithCheck({
           type: "image",
           text,
           faculty,
@@ -208,13 +218,14 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           return;
         }
 
+        upload.preparing();
         const fileUrl = await uploadFile(
           file.uri,
           `faculty_files/${uid}/${Date.now()}_${file.name}`,
           file.type
         );
 
-        result = await createFacultyPost({
+        result = await createWithCheck({
           type: "file",
           text,
           faculty,
@@ -234,7 +245,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           return;
         }
 
-        result = await createFacultyPost({
+        result = await createWithCheck({
           type: "poll",
           text,
           faculty,
@@ -245,6 +256,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
         });
       }
 
+      upload.hide();
       // Reset form
       setText("");
       setImageUri(null);
@@ -258,6 +270,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
         navigation.goBack();
       }
     } catch (err: any) {
+      upload.hide();
       if (isContentBlocked(err)) {
         showBlockedNotice(blockedNoticeFrom(err));
         return;
@@ -265,6 +278,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
       console.error("POST ERROR:", err);
       Alert.alert("Hata", err?.message ?? "Paylaşım başarısız");
     } finally {
+      upload.hide();
       setLoading(false);
     }
   };
@@ -529,6 +543,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      <UploadProgress state={upload.state} />
     </SafeAreaView>
   );
 }

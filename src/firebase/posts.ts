@@ -11,12 +11,8 @@ import {
   runTransaction,
   getDoc, // Kullanıcı verisini çekmek için eklendi
 } from "firebase/firestore";
-import {
-  ref,
-  uploadBytes,
-  getDownloadURL,
-} from "firebase/storage";
-import { db, auth, storage } from "./firebaseConfig";
+import { db, auth } from "./firebaseConfig";
+import { uploadOneWithProgress, type UploadProgressCallback } from "./uploads";
 import { assertContentAllowed, isContentBlocked } from "./moderation";
 import { emailDomain, subscribeScoped, type ScopedMeta } from "./access";
 import { compressedImageBlob } from "../utils/imageCompression";
@@ -40,7 +36,10 @@ export type PollVote = {
    IMAGE UPLOAD (EXPO / RN SAFE)
 ========================================================= */
 
-export const uploadImage = async (file: any): Promise<{ url: string; path: string }> => {
+export const uploadImage = async (
+  file: any,
+  onProgress?: UploadProgressCallback
+): Promise<{ url: string; path: string }> => {
   const user = auth.currentUser;
   if (!user) throw new Error("User not authenticated");
 
@@ -49,17 +48,16 @@ export const uploadImage = async (file: any): Promise<{ url: string; path: strin
 
   const filename = `${Date.now()}_${file.name ?? "image.jpg"}`;
   const path = `images/${user.uid}/${filename}`;
-  const storageRef = ref(storage, path);
 
-  await uploadBytes(storageRef, blob, { contentType: "image/jpeg" });
-  return { url: await getDownloadURL(storageRef), path };
+  const url = await uploadOneWithProgress({ path, blob, contentType: "image/jpeg" }, onProgress);
+  return { url, path };
 };
 
 /* =========================================================
    FILE UPLOAD (EXPO / RN SAFE)
 ========================================================= */
 
-export const uploadFile = async (file: any) => {
+export const uploadFile = async (file: any, onProgress?: UploadProgressCallback) => {
   const user = auth.currentUser;
   if (!user) throw new Error("User not authenticated");
 
@@ -67,10 +65,14 @@ export const uploadFile = async (file: any) => {
   const blob = await response.blob();
 
   const filename = `${Date.now()}_${file.name}`;
-  const storageRef = ref(storage, `files/${user.uid}/${filename}`);
-
-  await uploadBytes(storageRef, blob);
-  const url = await getDownloadURL(storageRef);
+  const url = await uploadOneWithProgress(
+    {
+      path: `files/${user.uid}/${filename}`,
+      blob,
+      contentType: file.type || blob.type || "application/octet-stream",
+    },
+    onProgress
+  );
 
   return {
     file_url: url,
@@ -89,6 +91,10 @@ export const createPost = async (params: {
   imageFile?: any;
   file?: any;
   pollOptions?: string[];
+  /** Görsel/dosya yükleme yüzdesi (0–100) */
+  onProgress?: UploadProgressCallback;
+  /** Yükleme bitti, AI moderasyon başlıyor */
+  onModerating?: () => void;
 }) => {
   const user = auth.currentUser;
   if (!user) throw new Error("User not authenticated");
@@ -111,14 +117,14 @@ export const createPost = async (params: {
 
   /* IMAGE */
   if (params.type === "image" && params.imageFile) {
-    const uploaded = await uploadImage(params.imageFile);
+    const uploaded = await uploadImage(params.imageFile, params.onProgress);
     image_url = uploaded.url;
     image_path = uploaded.path;
   }
 
   /* FILE */
   if (params.type === "file" && params.file) {
-    const uploaded = await uploadFile(params.file);
+    const uploaded = await uploadFile(params.file, params.onProgress);
     file_url = uploaded.file_url;
     file_name = uploaded.file_name;
     file_type = uploaded.file_type;
@@ -135,6 +141,7 @@ export const createPost = async (params: {
 
   // Otomatik moderasyon: engellenirse ContentBlockedError fırlar. Yüklemeler hatayla döner;
   // kullanıcı "Bize Bildir" demezse uyarı ekranı siler (src/firebase/appeals.ts).
+  params.onModerating?.();
   let review;
   try {
     review = await assertContentAllowed({

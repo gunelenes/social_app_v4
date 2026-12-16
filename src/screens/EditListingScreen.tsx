@@ -14,14 +14,15 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { doc, updateDoc } from "firebase/firestore";
-import { db, storage } from "../firebase/firebaseConfig";
+import { db } from "../firebase/firebaseConfig";
 import {
   assertContentAllowed,
   isContentBlocked,
   showBlockedAlert,
   showInReviewAlert,
 } from "../firebase/moderation";
-import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
+import { uploadOneWithProgress } from "../firebase/uploads";
+import UploadProgress, { useUploadProgress } from "../components/UploadProgress";
 import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -45,6 +46,7 @@ export default function EditListingScreen({ route, navigation }: any) {
   );
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const upload = useUploadProgress();
   // Bu ekranda yeni yüklenen görseller: download URL → Storage path (moderasyon için)
   const [newUploads, setNewUploads] = useState<Record<string, string>>({});
 
@@ -101,21 +103,27 @@ export default function EditListingScreen({ route, navigation }: any) {
   };
 
   const uploadImage = async (uri: string) => {
+    if (!upload.lock()) return;
     setIsUploading(true);
     try {
       // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
+      upload.preparing();
       const blob = await compressedImageBlob(uri);
       const filename = `listings/${listing.id}/${Date.now()}.jpg`;
-      const storageRef = ref(storage, filename);
 
-      await uploadBytes(storageRef, blob, { contentType: "image/jpeg" });
-      const downloadURL = await getDownloadURL(storageRef);
+      const downloadURL = await uploadOneWithProgress(
+        { path: filename, blob, contentType: "image/jpeg" },
+        upload.onProgress
+      );
 
       setImages((prev) => [...prev, downloadURL]);
       setNewUploads((prev) => ({ ...prev, [downloadURL]: filename }));
+      upload.hide();
     } catch (error) {
+      upload.hide();
       Alert.alert("Hata", "Fotoğraf yüklenemedi");
     } finally {
+      upload.hide();
       setIsUploading(false);
     }
   };
@@ -153,9 +161,12 @@ export default function EditListingScreen({ route, navigation }: any) {
       return;
     }
 
+    // Çift dokunuşta ikinci kayıt başlamasın
+    if (!upload.lock()) return;
     setIsSaving(true);
     try {
       // Otomatik moderasyon: metinler ve yalnızca yeni eklenen görseller denetlenir.
+      upload.checking();
       const addedUrls = images.filter((u) => newUploads[u]);
       const review = await assertContentAllowed({
         texts: [shortText, longText],
@@ -169,6 +180,7 @@ export default function EditListingScreen({ route, navigation }: any) {
         category,
       });
 
+      upload.hide();
       if (review.inReview) {
         showInReviewAlert(review.message, () => navigation.goBack());
         return;
@@ -180,6 +192,7 @@ export default function EditListingScreen({ route, navigation }: any) {
         },
       ]);
     } catch (error) {
+      upload.hide();
       if (isContentBlocked(error)) {
         // Yeni görseller silindi; ekrandan da kaldır.
         setImages((prev) => prev.filter((u) => !newUploads[u]));
@@ -189,6 +202,7 @@ export default function EditListingScreen({ route, navigation }: any) {
       }
       Alert.alert("Hata", "İlan güncellenemedi. Lütfen tekrar deneyin.");
     } finally {
+      upload.hide();
       setIsSaving(false);
     }
   };
@@ -442,6 +456,7 @@ export default function EditListingScreen({ route, navigation }: any) {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+      <UploadProgress state={upload.state} />
     </View>
   );
 }

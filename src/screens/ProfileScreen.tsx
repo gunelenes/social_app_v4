@@ -23,7 +23,7 @@ import { Ionicons } from "@expo/vector-icons";
 
 import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
 
-import { auth, db, storage } from "../firebase/firebaseConfig";
+import { auth, db } from "../firebase/firebaseConfig";
 import {
   assertContentAllowed,
   isContentBlocked,
@@ -34,7 +34,8 @@ import { subscribeMyProfilePosts, votePollSingleChoice } from "../firebase/posts
 import { confirmDeletePost } from "../firebase/postActions";
 
 import { doc, getDoc, updateDoc } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
+import { uploadOneWithProgress } from "../firebase/uploads";
+import UploadProgress, { useUploadProgress } from "../components/UploadProgress";
 import ProfileAvatar from "../components/ProfileAvatar";
 import { SettingsRow, SettingsSection } from "../components/settings/SettingsRow";
 import { useFavorites } from "../context/FavoritesContext";
@@ -68,6 +69,7 @@ export default function ProfileScreen({ navigation, route }: any) {
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [pickingPhoto, setPickingPhoto] = useState(false);
+  const upload = useUploadProgress();
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -176,6 +178,8 @@ export default function ProfileScreen({ navigation, route }: any) {
   const pickAndUploadAvatar = async () => {
     const user = auth.currentUser;
     if (!user) return;
+    // Çift dokunuşta ikinci seçim/yükleme başlamasın
+    if (!upload.lock()) return;
 
     try {
       setPickingPhoto(true);
@@ -185,26 +189,29 @@ export default function ProfileScreen({ navigation, route }: any) {
       if (!uri) return;
 
       // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
+      upload.preparing();
       const blob = await compressedImageBlob(uri);
 
       // Her yükleme ayrı dosyaya gider: kaydedilmeden (veya engellenince) mevcut
       // profil fotoğrafının üzerine yazılmasın.
       const fileName = `avatar_${Date.now()}.jpg`;
       const storagePath = `images/${user.uid}/${fileName}`;
-      const storageRef = ref(storage, storagePath);
 
-      await uploadBytes(storageRef, blob, {
-        contentType: "image/jpeg",
-      });
+      const url = await uploadOneWithProgress(
+        { path: storagePath, blob, contentType: "image/jpeg" },
+        upload.onProgress
+      );
 
       // Otomatik moderasyon: engellenirse dosya silinir ve ContentBlockedError fırlar.
+      upload.checking();
       const review = await assertContentAllowed({ imagePaths: [storagePath] });
 
-      const url = await getDownloadURL(storageRef);
+      upload.hide();
       setEditPhotoUrl(url);
       if (review.inReview) showInReviewAlert(review.message);
 
     } catch (e: any) {
+      upload.hide();
       if (isContentBlocked(e)) {
         showBlockedAlert(e);
         return;
@@ -212,6 +219,7 @@ export default function ProfileScreen({ navigation, route }: any) {
       console.log("Avatar upload error:", e?.message);
       Alert.alert("Hata", "Fotoğraf yüklenemedi. Tekrar dene.");
     } finally {
+      upload.hide();
       setPickingPhoto(false);
     }
   };
@@ -630,9 +638,9 @@ export default function ProfileScreen({ navigation, route }: any) {
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={[styles.saveBtn2, savingProfile && { opacity: 0.7 }]}
+                      style={[styles.saveBtn2, (savingProfile || pickingPhoto) && { opacity: 0.7 }]}
                       onPress={saveProfile}
-                      disabled={savingProfile}
+                      disabled={savingProfile || pickingPhoto}
                       activeOpacity={0.85}
                     >
                       {savingProfile ? (
@@ -650,6 +658,8 @@ export default function ProfileScreen({ navigation, route }: any) {
             </View>
           </TouchableWithoutFeedback>
         </KeyboardAvoidingView>
+        {/* Düzenleme penceresinin içinde: iOS'ta arkasında kalmasın */}
+        <UploadProgress state={upload.state} />
       </Modal>
 
     </View>

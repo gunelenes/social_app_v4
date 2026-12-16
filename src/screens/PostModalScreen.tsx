@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
+import UploadProgress, { useUploadProgress } from "../components/UploadProgress";
 import * as DocumentPicker from "expo-document-picker";
 import { createPost } from "../firebase/posts";
 import { useMyProfile } from "../context/MyProfileContext";
@@ -35,6 +36,7 @@ export default function PostModalScreen({ navigation }: any) {
   const [file, setFile] = useState<File | null>(null);
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
   const [loading, setLoading] = useState(false);
+  const upload = useUploadProgress();
 
   const { profile } = useMyProfile();
   const username = profile?.username ?? "";
@@ -97,8 +99,11 @@ export default function PostModalScreen({ navigation }: any) {
   };
 
   const handleShare = async () => {
+    // Çift dokunuşta ikinci gönderim başlamasın
+    if (!upload.lock()) return;
     try {
       setLoading(true);
+      const progress = { onProgress: upload.onProgress, onModerating: upload.checking };
       let result: Awaited<ReturnType<typeof createPost>> | undefined;
 
       if (activeTab === "text") {
@@ -106,7 +111,7 @@ export default function PostModalScreen({ navigation }: any) {
           Alert.alert("Hata", "Gönderi boş olamaz");
           return;
         }
-        result = await createPost({ type: "note", text });
+        result = await createPost({ type: "note", text, ...progress });
       }
 
       if (activeTab === "image") {
@@ -114,7 +119,8 @@ export default function PostModalScreen({ navigation }: any) {
           Alert.alert("Hata", "Fotoğraf seçmelisin");
           return;
         }
-        result = await createPost({ type: "image", text, imageFile });
+        upload.preparing();
+        result = await createPost({ type: "image", text, imageFile, ...progress });
       }
 
       if (activeTab === "file") {
@@ -122,7 +128,8 @@ export default function PostModalScreen({ navigation }: any) {
           Alert.alert("Hata", "Dosya seçmelisin");
           return;
         }
-        result = await createPost({ type: "file", text, file });
+        upload.preparing();
+        result = await createPost({ type: "file", text, file, ...progress });
       }
 
       if (activeTab === "poll") {
@@ -132,9 +139,10 @@ export default function PostModalScreen({ navigation }: any) {
           Alert.alert("Hata", "Anket için soru ve en az 2 seçenek gerekir");
           return;
         }
-        result = await createPost({ type: "poll", text, pollOptions: cleanOptions });
+        result = await createPost({ type: "poll", text, pollOptions: cleanOptions, ...progress });
       }
 
+      upload.hide();
       setText("");
       setImageUri(null);
       setImageFile(null);
@@ -147,6 +155,7 @@ export default function PostModalScreen({ navigation }: any) {
         navigation.goBack();
       }
     } catch (err: any) {
+      upload.hide();
       if (isContentBlocked(err)) {
         showBlockedNotice(blockedNoticeFrom(err));
         return;
@@ -154,6 +163,7 @@ export default function PostModalScreen({ navigation }: any) {
       console.log("POST ERROR:", err);
       Alert.alert("Hata", err?.message ?? "Bilinmeyen hata");
     } finally {
+      upload.hide();
       setLoading(false);
     }
   };
@@ -429,6 +439,7 @@ export default function PostModalScreen({ navigation }: any) {
           )}
         </ScrollView>
       </KeyboardAvoidingView>
+      <UploadProgress state={upload.state} />
     </SafeAreaView>
   );
 }

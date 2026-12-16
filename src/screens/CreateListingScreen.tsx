@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
-import { auth, db, storage } from "../firebase/firebaseConfig";
+import { auth, db } from "../firebase/firebaseConfig";
 import { emailDomain } from "../firebase/access";
 import {
   assertContentAllowed,
@@ -32,11 +32,8 @@ import {
   doc,
   getDoc
 } from "firebase/firestore";
-import {
-  ref,
-  uploadBytes,
-  getDownloadURL,
-} from "firebase/storage";
+import { uploadManyWithProgress } from "../firebase/uploads";
+import UploadProgress, { useUploadProgress } from "../components/UploadProgress";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import CategoryPicker from "../components/CategoryPicker";
@@ -55,6 +52,7 @@ export default function CreateListingScreen({ navigation }: any) {
   const [images, setImages] = useState<string[]>([]);
   const [category, setCategory] = useState<ListingCategory | null>(null);
   const [loading, setLoading] = useState(false);
+  const upload = useUploadProgress();
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -112,22 +110,18 @@ export default function CreateListingScreen({ navigation }: any) {
   };
 
   const uploadImages = async (uid: string) => {
-    const urls: string[] = [];
-    const paths: string[] = [];
-
-    for (const uri of images) {
-      // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
-      const blob = await compressedImageBlob(uri);
-      const path = `listings/${uid}/${Date.now()}`;
-      const fileRef = ref(storage, path);
-
-      await uploadBytes(fileRef, blob, { contentType: "image/jpeg" });
-      const url = await getDownloadURL(fileRef);
-      urls.push(url);
-      paths.push(path);
+    // Önce hepsini cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG): toplam boyut
+    // baştan belli olsun, birleşik ilerleme bayt üzerinden hesaplanabilsin.
+    upload.preparing();
+    const stamp = Date.now();
+    const items = [];
+    for (let i = 0; i < images.length; i++) {
+      const blob = await compressedImageBlob(images[i]);
+      items.push({ path: `listings/${uid}/${stamp}_${i}`, blob, contentType: "image/jpeg" });
     }
 
-    return { urls, paths };
+    const urls = await uploadManyWithProgress(items, upload.onProgress);
+    return { urls, paths: items.map((i) => i.path) };
   };
 
   const publishListing = async () => {
@@ -153,6 +147,8 @@ export default function CreateListingScreen({ navigation }: any) {
       return;
     }
 
+    // Çift dokunuşta ikinci gönderim başlamasın
+    if (!upload.lock()) return;
     try {
       setLoading(true);
 
@@ -162,6 +158,7 @@ export default function CreateListingScreen({ navigation }: any) {
       const { urls: imageUrls, paths: imagePaths } = await uploadImages(uid);
 
       // Otomatik moderasyon: engellenirse görseller silinir ve ContentBlockedError fırlar.
+      upload.checking();
       const review = await assertContentAllowed({
         texts: [shortText, longText],
         imagePaths,
@@ -180,8 +177,7 @@ export default function CreateListingScreen({ navigation }: any) {
         createdAt: serverTimestamp(),
       });
 
-
-
+      upload.hide();
       if (review.inReview) {
         showInReviewAlert(review.message, () => navigation.goBack());
         return;
@@ -194,6 +190,7 @@ export default function CreateListingScreen({ navigation }: any) {
         },
       ]);
     } catch (e) {
+      upload.hide();
       if (isContentBlocked(e)) {
         showBlockedAlert(e);
         return;
@@ -201,6 +198,7 @@ export default function CreateListingScreen({ navigation }: any) {
       console.error("❌ publishListing error:", e);
       Alert.alert("Hata", "İlan yayınlanamadı. Lütfen tekrar deneyin.");
     } finally {
+      upload.hide();
       setLoading(false);
     }
   };
@@ -434,6 +432,7 @@ export default function CreateListingScreen({ navigation }: any) {
           </TouchableOpacity>
         </View>
       </KeyboardAvoidingView>
+      <UploadProgress state={upload.state} />
     </View>
   );
 }
