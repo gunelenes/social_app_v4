@@ -39,6 +39,7 @@ import ProfileAvatar from "../components/ProfileAvatar";
 import { SettingsRow, SettingsSection } from "../components/settings/SettingsRow";
 import { useFavorites } from "../context/FavoritesContext";
 import { useMyProfile } from "../context/MyProfileContext";
+import { compressedImageBlob } from "../utils/imageCompression";
 
 type TabType = "posts" | "files" | "notes" | "polls";
 
@@ -191,7 +192,7 @@ export default function ProfileScreen({ navigation, route }: any) {
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         aspect: [1, 1],
-        quality: 0.85,
+        quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
       });
 
       if (result.canceled) return;
@@ -199,8 +200,8 @@ export default function ProfileScreen({ navigation, route }: any) {
       const asset = result.assets?.[0];
       if (!asset?.uri) return;
 
-      const resp = await fetch(asset.uri);
-      const blob = await resp.blob();
+      // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
+      const blob = await compressedImageBlob(asset.uri);
 
       // Her yükleme ayrı dosyaya gider: kaydedilmeden (veya engellenince) mevcut
       // profil fotoğrafının üzerine yazılmasın.

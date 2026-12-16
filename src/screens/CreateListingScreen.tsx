@@ -42,6 +42,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import CategoryPicker from "../components/CategoryPicker";
 import type { ListingCategory } from "../constants/listingCategories";
+import { compressedImageBlob } from "../utils/imageCompression";
 
 
 const { width } = Dimensions.get("window");
@@ -93,7 +94,7 @@ export default function CreateListingScreen({ navigation }: any) {
       mediaTypes: MediaTypeOptions.Images,
       allowsMultipleSelection: true,
       selectionLimit: MAX_IMAGES - images.length,
-      quality: 0.8,
+      quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
       allowsEditing: false,
     });
 
@@ -127,11 +128,12 @@ export default function CreateListingScreen({ navigation }: any) {
     const paths: string[] = [];
 
     for (const uri of images) {
-      const blob = await (await fetch(uri)).blob();
+      // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
+      const blob = await compressedImageBlob(uri);
       const path = `listings/${uid}/${Date.now()}`;
       const fileRef = ref(storage, path);
 
-      await uploadBytes(fileRef, blob);
+      await uploadBytes(fileRef, blob, { contentType: "image/jpeg" });
       const url = await getDownloadURL(fileRef);
       urls.push(url);
       paths.push(path);

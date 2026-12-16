@@ -48,7 +48,7 @@ export default function PostModalScreen({ navigation }: any) {
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
+      quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
       allowsEditing: true,
     });
 

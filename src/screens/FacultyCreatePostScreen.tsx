@@ -25,6 +25,7 @@ import {
   showInReviewAlert,
 } from "../firebase/moderation";
 import { showBlockedNotice } from "../firebase/appeals";
+import { compressImageForUpload } from "../utils/imageCompression";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -81,7 +82,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
   const pickImage = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
+      quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
       allowsEditing: true,
     });
 
@@ -189,7 +190,9 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
         }
 
         const imagePath = `faculty_images/${uid}/${Date.now()}.jpg`;
-        const imageUrl = await uploadFile(imageUri, imagePath, "image/jpeg");
+        // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
+        const compressedUri = await compressImageForUpload(imageUri);
+        const imageUrl = await uploadFile(compressedUri, imagePath, "image/jpeg");
 
         result = await createFacultyPost({
           type: "image",

@@ -19,6 +19,7 @@ import {
 import { db, auth, storage } from "./firebaseConfig";
 import { assertContentAllowed, isContentBlocked } from "./moderation";
 import { emailDomain, subscribeScoped, type ScopedMeta } from "./access";
+import { compressedImageBlob } from "../utils/imageCompression";
 
 /* ================= TYPES ================= */
 
@@ -43,14 +44,14 @@ export const uploadImage = async (file: any): Promise<{ url: string; path: strin
   const user = auth.currentUser;
   if (!user) throw new Error("User not authenticated");
 
-  const response = await fetch(file.uri);
-  const blob = await response.blob();
+  // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
+  const blob = await compressedImageBlob(file.uri);
 
   const filename = `${Date.now()}_${file.name ?? "image.jpg"}`;
   const path = `images/${user.uid}/${filename}`;
   const storageRef = ref(storage, path);
 
-  await uploadBytes(storageRef, blob);
+  await uploadBytes(storageRef, blob, { contentType: "image/jpeg" });
   return { url: await getDownloadURL(storageRef), path };
 };
 

@@ -27,6 +27,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import CategoryPicker from "../components/CategoryPicker";
 import { LISTING_CATEGORIES, type ListingCategory } from "../constants/listingCategories";
+import { compressedImageBlob } from "../utils/imageCompression";
 
 const { width } = Dimensions.get("window");
 const IMAGE_SIZE = (width - 48) / 3;
@@ -101,7 +102,7 @@ export default function EditListingScreen({ route, navigation }: any) {
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       allowsEditing: true,
       aspect: [4, 3],
-      quality: 0.8,
+      quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
     });
 
     if (!result.canceled && result.assets[0]) {
@@ -112,12 +113,12 @@ export default function EditListingScreen({ route, navigation }: any) {
   const uploadImage = async (uri: string) => {
     setIsUploading(true);
     try {
-      const response = await fetch(uri);
-      const blob = await response.blob();
+      // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
+      const blob = await compressedImageBlob(uri);
       const filename = `listings/${listing.id}/${Date.now()}.jpg`;
       const storageRef = ref(storage, filename);
 
-      await uploadBytes(storageRef, blob);
+      await uploadBytes(storageRef, blob, { contentType: "image/jpeg" });
       const downloadURL = await getDownloadURL(storageRef);
 
       setImages((prev) => [...prev, downloadURL]);
