@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  Pressable,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -19,6 +20,7 @@ import { isHiddenByModeration, isPendingModeration } from "../firebase/moderatio
 import { useSafety } from "../context/SafetyContext";
 import { downloadAndShareFile } from "../utils/downloadFile";
 import PendingBanner from "../components/PendingBanner";
+import { openImageViewer } from "../components/ImageViewer";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import ReactionBar from "../components/ReactionBar";
 import { EmptyState, LoadingState } from "../components/EmptyState";
@@ -217,9 +219,9 @@ export default function PostDetailScreen({ route, navigation }: any) {
               {post.type !== "poll" && !!post.text && <Text style={styles.text}>{post.text}</Text>}
 
               {post.type === "image" && !!post.image_url && (
-                <View style={styles.imageContainer}>
+                <Pressable style={styles.imageContainer} onPress={() => openImageViewer([post.image_url])}>
                   <Image source={{ uri: post.image_url }} style={styles.image} />
-                </View>
+                </Pressable>
               )}
 
               {post.type === "file" && (

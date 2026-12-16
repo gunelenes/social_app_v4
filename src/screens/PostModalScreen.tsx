@@ -12,7 +12,7 @@ import {
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as ImagePicker from "expo-image-picker";
+import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
 import * as DocumentPicker from "expo-document-picker";
 import { createPost } from "../firebase/posts";
 import { useMyProfile } from "../context/MyProfileContext";
@@ -46,18 +46,14 @@ export default function PostModalScreen({ navigation }: any) {
   }, []);
 
   const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
-      allowsEditing: true,
-    });
+    // "Kamerayla Çek" / "Galeriden Seç" + izin akışı
+    const [uri] = await pickImageFromCameraOrLibrary({ allowsEditing: true });
 
-    if (!result.canceled) {
-      const asset = result.assets[0];
-      setImageUri(asset.uri);
+    if (uri) {
+      setImageUri(uri);
 
       const fileObj: any = {
-        uri: asset.uri,
+        uri,
         name: `image_${Date.now()}.jpg`,
         type: "image/jpeg",
       };

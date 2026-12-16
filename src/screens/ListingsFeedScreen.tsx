@@ -4,6 +4,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  Pressable,
   View,
   Dimensions,
   ScrollView,
@@ -27,6 +28,7 @@ import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useState, type C
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import SoldBadge from "../components/SoldBadge";
+import { openImageViewer } from "../components/ImageViewer";
 import { isSold, listingSearchText } from "../firebase/listings";
 import { LISTING_CATEGORIES, categoryLabel, type ListingCategory } from "../constants/listingCategories";
 import { normalizeTr } from "../utils/names";
@@ -263,9 +265,9 @@ export default function ListingsFeedScreen({ navigation }: any) {
                     decelerationRate="fast"
                   >
                     {item.images.map((img: string, i: number) => (
-                      <View key={i} style={styles.imageWrapper}>
+                      <Pressable key={i} style={styles.imageWrapper} onPress={() => openImageViewer(item.images, i)}>
                         <Image source={{ uri: img }} style={styles.image} />
-                      </View>
+                      </Pressable>
                     ))}
                   </ScrollView>
 

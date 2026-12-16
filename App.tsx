@@ -12,6 +12,7 @@ import { createUserIfNotExists } from "./src/firebase/user";
 import { navigationRef } from "./src/navigation/navigationRef";
 import { useNotificationNavigation } from "./src/notifications/push";
 import BlockedNoticeHost from "./src/components/BlockedNoticeHost";
+import ImageViewerHost from "./src/components/ImageViewer";
 
 const Stack = createNativeStackNavigator();
 
@@ -64,6 +65,8 @@ export default function App() {
       </Stack.Navigator>
       {/* Engellenen paylaşım/yorum için "Bize Bildir" uyarısı */}
       {user && <BlockedNoticeHost uid={user.uid} navReady={navReady} />}
+      {/* Fotoğraflara dokununca açılan tam ekran görüntüleyici (openImageViewer) */}
+      {user && <ImageViewerHost />}
     </NavigationContainer>
   );
 }

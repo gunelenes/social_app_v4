@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  Pressable,
   View,
   Alert,
   Dimensions,
@@ -19,6 +20,7 @@ import FavoriteButton from "../components/FavoriteButton";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import SoldBadge from "../components/SoldBadge";
+import { openImageViewer } from "../components/ImageViewer";
 import { isSold, setListingStatus } from "../firebase/listings";
 import { categoryLabel } from "../constants/listingCategories";
 
@@ -182,13 +184,14 @@ export default function ListingDetailScreen({ route, navigation }: any) {
             snapToAlignment="center"
           >
             {listing.images?.map((img: string, i: number) => (
-              <View key={i} style={styles.imageWrapper}>
+              <Pressable key={i} style={styles.imageWrapper} onPress={() => openImageViewer(listing.images, i)}>
                 <Image source={{ uri: img }} style={[styles.image, sold && styles.soldImage]} />
                 <LinearGradient
                   colors={["transparent", "rgba(0,0,0,0.7)"]}
                   style={styles.imageGradient}
+                  pointerEvents="none"
                 />
-              </View>
+              </Pressable>
             ))}
           </ScrollView>
 

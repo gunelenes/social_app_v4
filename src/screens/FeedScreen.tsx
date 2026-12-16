@@ -5,10 +5,12 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  Pressable,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
+import { openImageViewer } from "../components/ImageViewer";
 import { useCommentPreviews } from "../hooks/useCommentPreviews";
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from "@expo/vector-icons";
@@ -301,9 +303,9 @@ const PostCard = memo(function PostCard({
         {item.type === "image" && (
           <>
             {!!item.text && <Text style={styles.text}>{item.text}</Text>}
-            <View style={styles.imageContainer}>
+            <Pressable style={styles.imageContainer} onPress={() => openImageViewer([item.image_url])}>
               <Image cachePolicy="memory-disk" source={{ uri: item.image_url }} style={styles.image} />
-            </View>
+            </Pressable>
           </>
         )}
         {item.type === "file" && (

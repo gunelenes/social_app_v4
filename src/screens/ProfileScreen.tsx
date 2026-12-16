@@ -21,7 +21,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 
-import * as ImagePicker from "expo-image-picker";
+import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
 
 import { auth, db, storage } from "../firebase/firebaseConfig";
 import {
@@ -180,28 +180,12 @@ export default function ProfileScreen({ navigation, route }: any) {
     try {
       setPickingPhoto(true);
 
-      if (Platform.OS !== "web") {
-        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (status !== "granted") {
-          Alert.alert("İzin gerekli", "Galeri izni vermen gerekiyor.");
-          return;
-        }
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
-      });
-
-      if (result.canceled) return;
-
-      const asset = result.assets?.[0];
-      if (!asset?.uri) return;
+      // "Kamerayla Çek" / "Galeriden Seç" + izin akışı
+      const [uri] = await pickImageFromCameraOrLibrary({ allowsEditing: true, aspect: [1, 1] });
+      if (!uri) return;
 
       // Yüklemeden önce cihazda sıkıştır (maks. 1080px genişlik, %75 JPEG)
-      const blob = await compressedImageBlob(asset.uri);
+      const blob = await compressedImageBlob(uri);
 
       // Her yükleme ayrı dosyaya gider: kaydedilmeden (veya engellenince) mevcut
       // profil fotoğrafının üzerine yazılmasın.

@@ -13,8 +13,7 @@ import {
   Dimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import * as ImagePicker from "expo-image-picker";
-import { MediaTypeOptions } from "expo-image-picker";
+import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
 import { auth, db, storage } from "../firebase/firebaseConfig";
 import { emailDomain } from "../firebase/access";
 import {
@@ -84,25 +83,14 @@ export default function CreateListingScreen({ navigation }: any) {
       return;
     }
 
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permissionResult.granted) {
-      Alert.alert("İzin Gerekli", "Fotoğraf seçmek için galeri erişim izni gerekiyor");
-      return;
-    }
-
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: MediaTypeOptions.Images,
+    // "Kamerayla Çek" (tek fotoğraf) / "Galeriden Seç" (çoklu) + izin akışı
+    const uris = await pickImageFromCameraOrLibrary({
       allowsMultipleSelection: true,
       selectionLimit: MAX_IMAGES - images.length,
-      quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
-      allowsEditing: false,
     });
 
-    if (!res.canceled) {
-      setImages((prev) => [
-        ...prev,
-        ...res.assets.map((a) => a.uri),
-      ]);
+    if (uris.length) {
+      setImages((prev) => [...prev, ...uris].slice(0, MAX_IMAGES));
     }
   };
 

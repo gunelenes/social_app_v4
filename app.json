@@ -39,7 +39,15 @@
           "imageWidth": 200
         }
       ],
-      "expo-image"
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Paylaşımlarına, ilanlarına ve profil fotoğrafına eklemek için fotoğraf çekebilmen amacıyla kameraya erişim gerekiyor.",
+          "photosPermission": "Paylaşımlarına, ilanlarına ve profil fotoğrafına eklemek için galerinden fotoğraf seçebilmen amacıyla fotoğraflarına erişim gerekiyor.",
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

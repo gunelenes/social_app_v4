@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  Pressable,
   View,
   ActivityIndicator,
   StatusBar,
@@ -13,6 +14,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
+import { openImageViewer } from "../components/ImageViewer";
 import { useCommentPreviews } from "../hooks/useCommentPreviews";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -399,9 +401,9 @@ const FacultyPostCard = memo(function FacultyPostCard({
         {item.type === "image" && (
           <>
             {!!item.text && <Text style={styles.text}>{item.text}</Text>}
-            <View style={styles.imageContainer}>
+            <Pressable style={styles.imageContainer} onPress={() => openImageViewer([item.image_url])}>
               <Image cachePolicy="memory-disk" source={{ uri: item.image_url }} style={styles.image} />
-            </View>
+            </Pressable>
           </>
         )}
 

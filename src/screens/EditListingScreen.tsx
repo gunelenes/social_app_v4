@@ -22,7 +22,7 @@ import {
   showInReviewAlert,
 } from "../firebase/moderation";
 import { ref, uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
-import * as ImagePicker from "expo-image-picker";
+import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import CategoryPicker from "../components/CategoryPicker";
@@ -92,21 +92,11 @@ export default function EditListingScreen({ route, navigation }: any) {
       return;
     }
 
-    const permissionResult = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permissionResult.granted) {
-      Alert.alert("İzin Gerekli", "Fotoğraf seçmek için galeri erişim izni gerekiyor");
-      return;
-    }
+    // "Kamerayla Çek" / "Galeriden Seç" + izin akışı
+    const [uri] = await pickImageFromCameraOrLibrary({ allowsEditing: true, aspect: [4, 3] });
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [4, 3],
-      quality: 1, // Sıkıştırma yüklemeden önce compressImageForUpload ile yapılır
-    });
-
-    if (!result.canceled && result.assets[0]) {
-      await uploadImage(result.assets[0].uri);
+    if (uri) {
+      await uploadImage(uri);
     }
   };
 
