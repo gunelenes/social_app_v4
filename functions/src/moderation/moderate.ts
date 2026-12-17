@@ -18,7 +18,7 @@ import {
   type Verdict,
 } from "./policy.js";
 import { safeSearch } from "./vision.js";
-import { checkWordlist } from "./wordlist-tr.js";
+import { checkWordlistAll } from "./wordlist-tr.js";
 
 /*
  * Ortak moderasyon çekirdeği: hem callable hem tetikleyiciler bunu kullanır.
@@ -74,16 +74,7 @@ async function moderateTexts(
   texts: string[],
   opts: ModerationOptions
 ): Promise<PartDecision> {
-  const profanity = new Set<string>();
-  const threat = new Set<string>();
-  const mild = new Set<string>();
-  for (const t of texts) {
-    const r = checkWordlist(t);
-    r.profanity.forEach((w) => profanity.add(w));
-    r.threat.forEach((w) => threat.add(w));
-    r.mild.forEach((w) => mild.add(w));
-  }
-  const wordlist = { profanity: [...profanity], threat: [...threat], mild: [...mild] };
+  const wordlist = checkWordlistAll(texts);
 
   // Tehdit kalıbı zaten engelliyorsa Gemini kotası harcanmaz.
   if (wordlist.threat.length > 0) {

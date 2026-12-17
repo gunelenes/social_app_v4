@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { tokenize } from "../src/moderation/normalize";
-import { checkWordlist } from "../src/moderation/wordlist-tr";
+import { checkWordlist, checkWordlistAll } from "../src/moderation/wordlist-tr";
 
 const profanity = (t: string) => checkWordlist(t).profanity.length > 0;
 const threat = (t: string) => checkWordlist(t).threat.length > 0;
@@ -91,5 +91,36 @@ describe("kelime listesi: hafif liste", () => {
     expect(mild("salak mısın")).toBe(true);
     expect(severe("salak mısın")).toBe(false);
     expect(mild("gerizekalı")).toBe(true);
+  });
+});
+
+describe("anket: soru ve şıklar birlikte denetlenir", () => {
+  const hit = (...texts: string[]) => {
+    const r = checkWordlistAll(texts);
+    return r.profanity.length > 0 || r.threat.length > 0;
+  };
+
+  it("tek bir şıktaki küfür veya tehdit yakalanır", () => {
+    expect(threat("seni vuracağım")).toBe(true);
+    expect(threat("topu kaleye vuracağım")).toBe(false);
+    expect(hit("En iyi ders hangisi?", "Fizik", "siktir git")).toBe(true);
+    expect(hit("Ne yapayım?", "Beklerim", "seni öldüreceğim")).toBe(true);
+    expect(hit("amk bu ne?", "Evet", "Hayır")).toBe(true);
+  });
+
+  it("şıklara bölünmüş ifade yakalanır", () => {
+    expect(hit("Sıradaki?", "seni", "vuracağım")).toBe(true);
+    expect(hit("Harf seç", "A", "M", "K")).toBe(true);
+  });
+
+  it("birleşince bozulan ifade de ayrı denetimde yakalanır", () => {
+    expect(hit("a m k", "b")).toBe(true);
+  });
+
+  it("masum anketlere takılmaz", () => {
+    expect(hit("Doğru şık hangisi?", "A", "B", "C", "D", "E")).toBe(false);
+    expect(hit("Vize nasıldı?", "Kolay", "Zor", "Sıkıcı", "Çok sıktı")).toBe(false);
+    expect(hit("Yemekhanede ne olsun?", "Makarna", "Pilav", "Ton balığı", "Amasya elması")).toBe(false);
+    expect(hit("Kaç kişi geliyor?", "1", "2", "3", "4+")).toBe(false);
   });
 });

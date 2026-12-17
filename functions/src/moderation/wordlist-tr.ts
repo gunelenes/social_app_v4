@@ -57,7 +57,7 @@ const FOLDED_SEVERE: RegExp[] = [
 const PHRASE_SEVERE: RegExp[] = [
   /\boldur(ecegim|ecem|ucem|cem)\b/,
   /\bgebert(ecegim|ecem|icem|cem)\b/,
-  /\b(seni|sizi|onu|hepinizi)\s+(\S+\s+)?(kesecegim|kesicem|vuracagim|vurcam)\b/,
+  /\b(seni|sizi|onu|hepinizi)\s+(\S+\s+)?(kesecegim|kesicem|vuracag[iı]m|vurcam)\b/,
 ];
 
 const FOLDED_MILD: RegExp[] = [
@@ -110,4 +110,15 @@ export function checkWordlist(text: string): WordlistResult {
   }
 
   return { profanity: [...severe], threat: [...threat], mild: [...mild] };
+}
+
+/**
+ * Bir içeriğin tüm metinlerini (anket sorusu + şıklar, ilan başlığı + açıklaması) hem ayrı
+ * ayrı hem birleştirilmiş olarak denetler: "seni" / "öldüreceğim" ya da "A" / "M" / "K" gibi
+ * şıklara bölünmüş ifadeler yalnızca birleşik metinde yakalanır.
+ */
+export function checkWordlistAll(texts: string[]): WordlistResult {
+  const results = (texts.length > 1 ? [...texts, texts.join(" ")] : texts).map(checkWordlist);
+  const merge = (k: keyof WordlistResult) => [...new Set(results.flatMap((r) => r[k]))];
+  return { profanity: merge("profanity"), threat: merge("threat"), mild: merge("mild") };
 }
