@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import {
-  Alert,
   Image,
   ScrollView,
   StyleSheet,
@@ -23,6 +22,8 @@ import PendingBanner from "../components/PendingBanner";
 import { openImageViewer } from "../components/ImageViewer";
 import PostOptionsSheet from "../components/PostOptionsSheet";
 import ReactionBar from "../components/ReactionBar";
+import { PollStatus, usePollEnded } from "../components/PollDuration";
+import { openProfileEdit, showVoteError } from "../utils/voteError";
 import { EmptyState, LoadingState } from "../components/EmptyState";
 import { confirmDeletePost } from "../firebase/postActions";
 
@@ -55,6 +56,7 @@ export default function PostDetailScreen({ route, navigation }: any) {
   const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
 
   const [post, setPost] = useState<any>(null);
+  const pollEnded = usePollEnded(post);
   const [state, setState] = useState<"loading" | "ready" | "missing">("loading");
   const [comments, setComments] = useState<any[]>([]);
   const [myFacultyVote, setMyFacultyVote] = useState<number | null>(null);
@@ -133,7 +135,6 @@ export default function PostDetailScreen({ route, navigation }: any) {
   const pollOptions: any[] = Array.isArray(post.poll_options) ? post.poll_options : [];
   const totalVotes = pollOptions.reduce((s, o) => s + (o.votes || 0), 0);
   const maxVotes = Math.max(...pollOptions.map((o) => o.votes || 0), 0);
-  const pollEnded = !!post.poll_end_at?.toMillis && post.poll_end_at.toMillis() < Date.now();
   const votedIndex =
     collection === "posts"
       ? (() => {
@@ -160,7 +161,7 @@ export default function PostDetailScreen({ route, navigation }: any) {
       if (collection === "posts") await votePollSingleChoice(post.id, index);
       else if (uid) await voteFacultyPollOnce(post.id, index, uid);
     } catch (e: any) {
-      Alert.alert("Uyarı", e?.message || "Oy kullanılamadı");
+      showVoteError(e, () => openProfileEdit(navigation));
     }
   };
 
@@ -243,12 +244,7 @@ export default function PostDetailScreen({ route, navigation }: any) {
               {post.type === "poll" && pollOptions.length > 0 && (
                 <View style={styles.pollBox}>
                   <Text style={styles.pollQuestion}>{post.text}</Text>
-                  {pollEnded && (
-                    <View style={styles.pollEndedBanner}>
-                      <Ionicons name="time-outline" size={16} color="#ef4444" />
-                      <Text style={styles.pollEndedText}>Anket sona erdi</Text>
-                    </View>
-                  )}
+                  <PollStatus post={post} />
                   {pollOptions.map((opt, index) => {
                     const percent = totalVotes === 0 ? 0 : Math.round(((opt.votes || 0) / totalVotes) * 100);
                     const isTop = (opt.votes || 0) === maxVotes && maxVotes > 0;
@@ -380,8 +376,6 @@ const styles = StyleSheet.create({
   fileName: { flex: 1, fontSize: 15, fontWeight: "600", color: "#1e293b" },
   pollBox: { marginTop: 4, marginBottom: 12 },
   pollQuestion: { fontSize: 16, fontWeight: "700", color: "#1e293b", marginBottom: 16 },
-  pollEndedBanner: { flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 },
-  pollEndedText: { color: "#ef4444", fontSize: 13, fontWeight: "700" },
   pollOption: {
     backgroundColor: "#f8fafc",
     borderRadius: 14,

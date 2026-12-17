@@ -51,6 +51,19 @@ describe("sanitizeDraft", () => {
     ]);
   });
 
+  it("anket süresini yalnızca geçerli sayıysa alır, 30 günle sınırlar", () => {
+    const poll = { type: "poll", text: "soru", poll_options: [{ text: "a" }, { text: "b" }] };
+    const day = 24 * 60 * 60 * 1000;
+    expect(sanitizeDraft("posts", { ...poll, poll_duration_ms: day }).poll_duration_ms).toBe(day);
+    expect(sanitizeDraft("posts", { ...poll, poll_duration_ms: 99 * day }).poll_duration_ms).toBe(30 * day);
+    for (const bad of [null, "1", -5, NaN, undefined]) {
+      expect(sanitizeDraft("posts", { ...poll, poll_duration_ms: bad })).not.toHaveProperty("poll_duration_ms");
+    }
+    expect(sanitizeDraft("posts", { type: "note", text: "x", poll_duration_ms: day })).not.toHaveProperty(
+      "poll_duration_ms"
+    );
+  });
+
   it("geçersiz taslakları reddeder", () => {
     expect(() => sanitizeDraft("comments", { text: "  " })).toThrow();
     expect(() => sanitizeDraft("posts", { type: "video", text: "x" })).toThrow();

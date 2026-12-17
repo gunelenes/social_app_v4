@@ -14,8 +14,10 @@ import {
 import { db, auth } from "./firebaseConfig";
 import { uploadOneWithProgress, type UploadProgressCallback } from "./uploads";
 import { assertContentAllowed, isContentBlocked } from "./moderation";
-import { emailDomain, subscribeScoped, type ScopedMeta } from "./access";
+import { emailDomain } from "./access";
+import { createScopedPager, FEED_PAGE_SIZE, type PagerState } from "./scopedPager";
 import { compressedImageBlob } from "../utils/imageCompression";
+import { assertHasProfilePhoto, isPollEnded, pollEndFields } from "../utils/poll";
 
 /* ================= TYPES ================= */
 
@@ -91,6 +93,8 @@ export const createPost = async (params: {
   imageFile?: any;
   file?: any;
   pollOptions?: string[];
+  /** Anketin açık kalacağı süre; boşsa süresiz */
+  pollDurationMs?: number | null;
   /** Görsel/dosya yükleme yüzdesi (0–100) */
   onProgress?: UploadProgressCallback;
   /** Yükleme bitti, AI moderasyon başlıyor */
@@ -157,6 +161,7 @@ export const createPost = async (params: {
           file_name,
           file_type,
           poll_options,
+          poll_duration_ms: params.pollDurationMs ?? null,
         },
       },
     });
@@ -178,6 +183,7 @@ export const createPost = async (params: {
     file_name,
     file_type,
     poll_options,
+    ...pollEndFields(params.pollDurationMs),
     voted_user_ids: [],
     comment_count: 0,
     created_date: serverTimestamp(),
@@ -202,10 +208,15 @@ export const votePollSingleChoice = async (
   const postRef = doc(db, "posts", postId);
 
   await runTransaction(db, async (tx) => {
-    const snap = await tx.get(postRef);
+    const [snap, userSnap] = await Promise.all([
+      tx.get(postRef),
+      tx.get(doc(db, "users", user.uid)),
+    ]);
     if (!snap.exists()) return;
 
     const data = snap.data();
+    if (isPollEnded(data)) throw new Error("Anket sona erdi");
+    assertHasProfilePhoto(userSnap);
     const options: PollOption[] = data.poll_options ?? [];
     let votes: PollVote[] = data.voted_user_ids ?? [];
 
@@ -244,18 +255,14 @@ export const votePollSingleChoice = async (
 ========================================================= */
 
 /** Yalnızca görünür uzantılardan (kendi uzantım + Akış paylaşım grupları) gelen paylaşımlar. */
-export const subscribeHomeFeedPosts = (
-  domains: string[],
-  pageSize: number,
-  callback: (posts: any[], meta: ScopedMeta) => void
-) =>
-  subscribeScoped(
+export const openHomeFeed = (domains: string[], callback: (state: PagerState) => void) =>
+  createScopedPager(
     "posts",
     [where("is_active", "==", true)],
     "created_date",
     domains,
-    callback,
-    pageSize
+    FEED_PAGE_SIZE,
+    callback
   );
 
 /* =========================================================

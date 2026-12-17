@@ -37,6 +37,8 @@ import { doc, getDoc, updateDoc } from "firebase/firestore";
 import { uploadOneWithProgress } from "../firebase/uploads";
 import UploadProgress, { useUploadProgress } from "../components/UploadProgress";
 import ProfileAvatar from "../components/ProfileAvatar";
+import { PollStatus, usePollEnded } from "../components/PollDuration";
+import { showVoteError } from "../utils/voteError";
 import { SettingsRow, SettingsSection } from "../components/settings/SettingsRow";
 import { useFavorites } from "../context/FavoritesContext";
 import { useMyProfile } from "../context/MyProfileContext";
@@ -158,7 +160,15 @@ export default function ProfileScreen({ navigation, route }: any) {
 
   const handleVote = async (optionIndex: number) => {
     if (!selectedPost) return;
-    await votePollSingleChoice(selectedPost.id, optionIndex);
+    try {
+      await votePollSingleChoice(selectedPost.id, optionIndex);
+    } catch (e: any) {
+      showVoteError(e, () => {
+        // Açık pencere kapanmadan düzenleme penceresi açılamaz (iOS)
+        closeModal();
+        setTimeout(openEditProfile, 350);
+      });
+    }
   };
 
   const openEditProfile = () => {
@@ -167,13 +177,14 @@ export default function ProfileScreen({ navigation, route }: any) {
     setEditModalVisible(true);
   };
 
-  // Ayarlar → "Profili düzenle" bu ekrana openEdit parametresiyle döner
+  // Ayarlar → "Profili düzenle" ve oy uyarısı bu ekrana openEdit parametresiyle gelir.
+  // Profil yüklenmeden açılmaz: boş gelen biyografi kaydedilince mevcut olanı silerdi.
   useEffect(() => {
-    if (route?.params?.openEdit) {
+    if (route?.params?.openEdit && !profileLoading) {
       openEditProfile();
       navigation.setParams({ openEdit: undefined });
     }
-  }, [route?.params?.openEdit]);
+  }, [route?.params?.openEdit, profileLoading]);
 
   const pickAndUploadAvatar = async () => {
     const user = auth.currentUser;
@@ -801,6 +812,7 @@ const FileDetail = ({ post, formatDate }: any) => (
 );
 
 const PollDetail = ({ post, formatDate, onVote }: any) => {
+  const pollEnded = usePollEnded(post);
   const pollOptions = Array.isArray(post.poll_options) ? post.poll_options : [];
   const totalVotes = pollOptions.reduce(
     (sum: number, opt: any) => sum + (opt.votes || 0),
@@ -834,6 +846,8 @@ const PollDetail = ({ post, formatDate, onVote }: any) => {
         </View>
       </View>
 
+      <PollStatus post={post} />
+
       <View style={styles.optionsBox}>
         {pollOptions.map((opt: any, index: number) => {
           const percent =
@@ -844,6 +858,7 @@ const PollDetail = ({ post, formatDate, onVote }: any) => {
           return (
             <TouchableOpacity
               key={index}
+              disabled={pollEnded}
               onPress={() => onVote(index)}
               style={[styles.optCard, isSelected && styles.optSelected]}
               activeOpacity={0.7}

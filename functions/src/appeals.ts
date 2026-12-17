@@ -32,6 +32,7 @@ export const APPEAL_COLLECTIONS: AppealCollection[] = ["posts", "faculty_posts",
 const MAX_TEXT = 5000;
 const MAX_NOTE = 500;
 const MAX_POLL = 10;
+const MAX_POLL_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -104,6 +105,11 @@ export function sanitizeDraft(
     out.faculty = str(f.faculty).slice(0, 200);
     if (!out.faculty) throw new HttpsError("invalid-argument", "Fakülte eksik.");
     if (pollTexts.length > 0) out.poll_options = pollTexts.map((t) => ({ text: t, votes: 0 }));
+  }
+  // Anket süresi; bitiş zamanını admin paneli onay anından hesaplar (approveAppeal).
+  const duration = f.poll_duration_ms;
+  if (type === "poll" && typeof duration === "number" && duration > 0) {
+    out.poll_duration_ms = Math.min(duration, MAX_POLL_DURATION_MS);
   }
   return out;
 }

@@ -666,8 +666,13 @@ export async function approveAppeal(id: string, adminUid: string): Promise<Appea
     }
 
     const now = FieldValue.serverTimestamp();
+    // Anketin süresi incelemede geçmesin: bitiş zamanı onay anından yeniden başlar.
+    const pollDuration = payload.poll_duration_ms;
     tx.create(target, {
       ...payload,
+      ...(typeof pollDuration === "number" && pollDuration > 0
+        ? { poll_end_at: new Date(Date.now() + pollDuration) }
+        : {}),
       user_id: a.user_id,
       ...(collection === "posts" ? { is_active: true } : {}),
       ...(collection === "comments" ? {} : { comment_count: 0 }),

@@ -14,6 +14,8 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { pickImageFromCameraOrLibrary } from "../utils/pickImage";
 import UploadProgress, { useUploadProgress } from "../components/UploadProgress";
+import { PollDurationPicker } from "../components/PollDuration";
+import { DEFAULT_POLL_DURATION } from "../utils/poll";
 import * as DocumentPicker from "expo-document-picker";
 import { createPost } from "../firebase/posts";
 import { useMyProfile } from "../context/MyProfileContext";
@@ -35,6 +37,7 @@ export default function PostModalScreen({ navigation }: any) {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  const [pollDuration, setPollDuration] = useState<number | null>(DEFAULT_POLL_DURATION);
   const [loading, setLoading] = useState(false);
   const upload = useUploadProgress();
 
@@ -139,7 +142,13 @@ export default function PostModalScreen({ navigation }: any) {
           Alert.alert("Hata", "Anket için soru ve en az 2 seçenek gerekir");
           return;
         }
-        result = await createPost({ type: "poll", text, pollOptions: cleanOptions, ...progress });
+        result = await createPost({
+          type: "poll",
+          text,
+          pollOptions: cleanOptions,
+          pollDurationMs: pollDuration,
+          ...progress,
+        });
       }
 
       upload.hide();
@@ -148,6 +157,7 @@ export default function PostModalScreen({ navigation }: any) {
       setImageFile(null);
       setFile(null);
       setPollOptions(["", ""]);
+      setPollDuration(DEFAULT_POLL_DURATION);
 
       if (result?.inReview) {
         showInReviewAlert(result.message, () => navigation.goBack());
@@ -435,6 +445,8 @@ export default function PostModalScreen({ navigation }: any) {
                   <Text style={styles.addOptionText}>Seçenek Ekle</Text>
                 </TouchableOpacity>
               )}
+
+              <PollDurationPicker value={pollDuration} onChange={setPollDuration} />
             </View>
           )}
         </ScrollView>

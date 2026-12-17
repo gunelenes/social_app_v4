@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   getDoc,
-  limit,
   onSnapshot,
   orderBy,
   query,
@@ -119,23 +118,19 @@ export const subscribeAccessConfig = (callback: (config: AccessConfig) => void) 
  * bileşik indeks gerekir; indeks yoksa (failed-precondition) uyarı loglanır ve
  * indeks oluşturulana kadar uzantı filtresi istemcide uygulanır — akış bozulmaz.
  *
- * `pageSize` verilirse sorgu o kadar belgeyle sınırlanır (sayfalama: ekran limiti büyütüp
- * yeniden abone olur). `meta.hasMore` daha fazla belge olabileceğini söyler.
+ * Sonuçların tamamını dinler; sayfalı akışlar için `createScopedPager` (scopedPager.ts) kullanılır.
  * Değişmeyen belgeler önceki snapshot'taki nesneyi korur; böylece memo'lu kartlar yalnızca
  * gerçekten değişen paylaşım için yeniden çizilir.
  */
-export type ScopedMeta = { hasMore: boolean };
-
 export function subscribeScoped(
   collectionName: string,
   constraints: QueryConstraint[],
   orderField: string,
   domains: string[],
-  callback: (docs: any[], meta: ScopedMeta) => void,
-  pageSize?: number
+  callback: (docs: any[]) => void
 ): () => void {
   if (domains.length === 0) {
-    callback([], { hasMore: false });
+    callback([]);
     return () => {};
   }
 
@@ -148,10 +143,7 @@ export function subscribeScoped(
     }
     return snap.docs.map((d: any) => cache.get(d.id) ?? { id: d.id, ...d.data() });
   };
-  const hasMore = (snap: any, size: number) => !!size && snap.size >= size;
   const allowed = new Set(domains);
-  // İndeks yokken istemcide filtrelendiği için yedek sorgu daha geniş tutulur.
-  const fallbackSize = pageSize ? pageSize * 3 : undefined;
   let unsub: () => void = () => {};
   let stopped = false;
 
@@ -161,14 +153,9 @@ export function subscribeScoped(
       query(
         collection(db, collectionName),
         ...constraints,
-        orderBy(orderField, "desc"),
-        ...(fallbackSize ? [limit(fallbackSize)] : [])
+        orderBy(orderField, "desc")
       ),
-      (snap) =>
-        callback(
-          toList(snap).filter((x: any) => allowed.has(x.email_domain)),
-          { hasMore: hasMore(snap, fallbackSize ?? 0) }
-        ),
+      (snap) => callback(toList(snap).filter((x: any) => allowed.has(x.email_domain))),
       (error) => console.warn(`[access] ${collectionName} dinlenemedi:`, error?.code, error?.message)
     );
   };
@@ -178,10 +165,9 @@ export function subscribeScoped(
       collection(db, collectionName),
       ...constraints,
       where("email_domain", "in", domains),
-      orderBy(orderField, "desc"),
-      ...(pageSize ? [limit(pageSize)] : [])
+      orderBy(orderField, "desc")
     ),
-    (snap) => callback(toList(snap), { hasMore: hasMore(snap, pageSize ?? 0) }),
+    (snap) => callback(toList(snap)),
     (error) => {
       if (stopped) return;
       if (error?.code === "failed-precondition") {

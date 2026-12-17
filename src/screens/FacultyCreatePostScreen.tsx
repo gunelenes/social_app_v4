@@ -27,6 +27,8 @@ import {
 import { showBlockedNotice } from "../firebase/appeals";
 import { compressImageForUpload } from "../utils/imageCompression";
 import UploadProgress, { useUploadProgress } from "../components/UploadProgress";
+import { PollDurationPicker } from "../components/PollDuration";
+import { DEFAULT_POLL_DURATION } from "../utils/poll";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -46,13 +48,14 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [file, setFile] = useState<FileObject | null>(null);
   const [pollOptions, setPollOptions] = useState<string[]>(["", ""]);
+  const [pollDuration, setPollDuration] = useState<number | null>(DEFAULT_POLL_DURATION);
   const [loading, setLoading] = useState(false);
   const upload = useUploadProgress();
 
   // User data
   const [faculty, setFaculty] = useState("");
   const [username, setUsername] = useState("");
-  const [profilePhoto, setProfilePhoto] = useState<string | undefined>();
+  const [profilePhoto, setProfilePhoto] = useState("");
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -72,7 +75,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           const data: any = snap.data();
           setFaculty(data.faculty || "");
           setUsername(data.username || "");
-          setProfilePhoto(data.photo_url || undefined);
+          setProfilePhoto(data.photo_url || "");
         }
       } catch (error) {
         console.error("User data loading error:", error);
@@ -253,6 +256,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
           user_id: uid,
           profile_photo_url: profilePhoto,
           poll_options: cleanOptions.map((o) => ({ text: o, votes: 0 })),
+          poll_duration_ms: pollDuration,
         });
       }
 
@@ -263,6 +267,7 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
       setImageFile(null);
       setFile(null);
       setPollOptions(["", ""]);
+      setPollDuration(DEFAULT_POLL_DURATION);
 
       if (result?.inReview) {
         showInReviewAlert(result.message, () => navigation.goBack());
@@ -539,6 +544,8 @@ export default function FacultyCreatePostScreen({ navigation }: any) {
                   <Text style={styles.addOptionText}>Seçenek Ekle</Text>
                 </TouchableOpacity>
               )}
+
+              <PollDurationPicker value={pollDuration} onChange={setPollDuration} />
             </View>
           )}
         </ScrollView>

@@ -31,6 +31,8 @@ import { describeMuteError, muteUser, unmuteUser } from "../firebase/mutes";
 import { blockUser, describeBlockError, unblockUser } from "../firebase/blocks";
 import { useSafety } from "../context/SafetyContext";
 import ProfileAvatar from "../components/ProfileAvatar";
+import { PollStatus, usePollEnded } from "../components/PollDuration";
+import { openProfileEdit, showVoteError } from "../utils/voteError";
 
 type TabType = "posts" | "files" | "notes" | "polls";
 
@@ -186,7 +188,15 @@ export default function UserDetailScreen({ route, navigation }: any) {
 
   const handleVote = async (optionIndex: number) => {
     if (!selectedPost) return;
-    await votePollSingleChoice(selectedPost.id, optionIndex);
+    try {
+      await votePollSingleChoice(selectedPost.id, optionIndex);
+    } catch (e: any) {
+      showVoteError(e, () => {
+        // Açık pencere kapanmadan düzenleme penceresi açılamaz (iOS)
+        closeModal();
+        setTimeout(() => openProfileEdit(navigation), 350);
+      });
+    }
   };
 
   const postCounts = useMemo(() => {
@@ -647,6 +657,7 @@ const FileDetail = ({ post, formatDate }: any) => (
 );
 
 const PollDetail = ({ post, formatDate, onVote }: any) => {
+  const pollEnded = usePollEnded(post);
   const pollOptions = Array.isArray(post.poll_options) ? post.poll_options : [];
   const totalVotes = pollOptions.reduce(
     (sum: number, opt: any) => sum + (opt.votes || 0),
@@ -683,6 +694,8 @@ const PollDetail = ({ post, formatDate, onVote }: any) => {
         </View>
       </View>
 
+      <PollStatus post={post} />
+
       <View style={styles.optionsBox}>
         {pollOptions.map((opt: any, index: number) => {
           const percent =
@@ -693,6 +706,7 @@ const PollDetail = ({ post, formatDate, onVote }: any) => {
           return (
             <TouchableOpacity
               key={index}
+              disabled={pollEnded}
               onPress={() => onVote(index)}
               style={[styles.optCard, isSelected && styles.optSelected]}
               activeOpacity={0.8}

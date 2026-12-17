@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, memo, useCallback } from "react";
+import { useMemo, useState, memo, useCallback } from "react";
 import {
   FlatList,
   Platform,
@@ -12,10 +12,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { openImageViewer } from "../components/ImageViewer";
 import { useCommentPreviews } from "../hooks/useCommentPreviews";
+import { usePagedFeed } from "../hooks/usePagedFeed";
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from "@expo/vector-icons";
 import {
-  subscribeHomeFeedPosts,
+  openHomeFeed,
   votePollSingleChoice,
 } from "../firebase/posts";
 import { auth } from "../firebase/firebaseConfig";
@@ -25,13 +26,14 @@ import { confirmDeletePost } from "../firebase/postActions";
 import { useSafety } from "../context/SafetyContext";
 import { isHiddenByModeration } from "../firebase/moderation";
 import { useSectionDomains } from "../context/AccessContext";
-import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
+import { EmptyState, ListFooterLoading, LoadingState, NoFilterResults } from "../components/EmptyState";
 import ReactionBar from "../components/ReactionBar";
+import { PollStatus, usePollEnded } from "../components/PollDuration";
+import { openProfileEdit, showVoteError } from "../utils/voteError";
+import { useNavigation } from "@react-navigation/native";
 import { summarizeReactions } from "../firebase/reactions";
 
 export default function FeedScreen({ navigation }: any) {
-  const [posts, setPosts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [optionsPost, setOptionsPost] = useState<any>(null);
   // Menü açıldığı andaki sessiz durumu (kapanış sırasında görünüm değişmesin diye sabitlenir)
   const [optionsMuted, setOptionsMuted] = useState(false);
@@ -40,8 +42,6 @@ export default function FeedScreen({ navigation }: any) {
   const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
   const { domains: feedDomains, key: feedKey, ready: accessReady } = useSectionDomains("feed");
 
-  const [pageSize, setPageSize] = useState(PAGE_SIZE);
-  const [hasMore, setHasMore] = useState(false);
   const { previews, onViewableItemsChanged, viewabilityConfig } = useCommentPreviews(
     "posts",
     "created_date"
@@ -61,21 +61,20 @@ export default function FeedScreen({ navigation }: any) {
     [navigation]
   );
 
-  // Listenin sonuna gelince bir sonraki sayfa: limit büyür, sorgu yeniden açılır.
-  const loadMore = useCallback(() => {
-    if (hasMore) setPageSize((n) => n + PAGE_SIZE);
-  }, [hasMore]);
-
   // Sessize alınan / engellenen kullanıcıların ve şikayet edilen paylaşımlar yalnızca bu kullanıcının akışından gizlenir
-  const visiblePosts = useMemo(
-    () =>
-      posts.filter(
-        (p) =>
-          !isUserHidden(p.user_id) &&
-          !hiddenPostIds.has(p.id) &&
-          !isHiddenByModeration(p, p.user_id)
-      ),
-    [posts, isUserHidden, hiddenPostIds]
+  const isVisible = useCallback(
+    (p: any) =>
+      !isUserHidden(p.user_id) &&
+      !hiddenPostIds.has(p.id) &&
+      !isHiddenByModeration(p, p.user_id),
+    [isUserHidden, hiddenPostIds]
+  );
+
+  // Admin paylaşım gruplarını değiştirince (feedKey) akış ilk sayfadan yeniden sorgulanır.
+  const { posts, hasAny, loading, loadingMore, loadMore } = usePagedFeed(
+    accessReady ? feedKey : null,
+    (callback) => openHomeFeed(feedDomains, callback),
+    isVisible
   );
 
   // 1. Profil Tıklama Mantığı: Sadece başkasıysa yeni sayfaya git
@@ -86,17 +85,6 @@ export default function FeedScreen({ navigation }: any) {
       navigation.navigate("UserDetail", { userId: targetUserId });
     }
   }, [navigation]);
-
-  // Admin paylaşım gruplarını değiştirince (feedKey) akış yeniden sorgulanır.
-  useEffect(() => {
-    if (!accessReady) return;
-    const unsub = subscribeHomeFeedPosts(feedDomains, pageSize, (data, meta) => {
-      setPosts(data);
-      setHasMore(meta.hasMore);
-      setLoading(false);
-    });
-    return unsub;
-  }, [accessReady, feedKey, pageSize]);
 
   const renderItem = useCallback(
     ({ item }: { item: any }) => (
@@ -124,7 +112,7 @@ export default function FeedScreen({ navigation }: any) {
   return (
     <SafeAreaView style={styles.container}>
       <FlatList
-  data={visiblePosts}
+  data={posts}
   keyExtractor={(i) => i.id}
   onEndReached={loadMore}
   onEndReachedThreshold={0.5}
@@ -134,10 +122,11 @@ export default function FeedScreen({ navigation }: any) {
   maxToRenderPerBatch={5}
   windowSize={7}
   removeClippedSubviews={Platform.OS === "android"}
-  contentContainerStyle={[styles.listContent, visiblePosts.length === 0 && styles.listContentEmpty]}
+  contentContainerStyle={[styles.listContent, posts.length === 0 && styles.listContentEmpty]}
   showsVerticalScrollIndicator={false}
+  ListFooterComponent={loadingMore ? <ListFooterLoading /> : undefined}
   ListEmptyComponent={
-    posts.length > 0 ? (
+    hasAny ? (
       <NoFilterResults />
     ) : (
       <EmptyState
@@ -192,8 +181,6 @@ export default function FeedScreen({ navigation }: any) {
 /* KART (memo: yalnızca kendi paylaşımı/yorumları değişince çizilir) */
 /* ---------------------------------- */
 
-const PAGE_SIZE = 20;
-
 function formatTimestamp(timestamp: any) {
   if (!timestamp) return "Az önce";
   const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
@@ -240,6 +227,8 @@ const PostCard = memo(function PostCard({
       ),
     [rawComments, isUserHidden]
   );
+  const navigation = useNavigation();
+  const pollEnded = usePollEnded(item);
   const isMyPost = item.user_id === auth.currentUser?.uid;
   const reactionTotal = summarizeReactions(item.reactions, auth.currentUser?.uid).total;
 
@@ -325,6 +314,7 @@ const PostCard = memo(function PostCard({
         {item.type === "poll" && pollOptions.length > 0 && (
           <View style={styles.pollBox}>
             <Text style={styles.pollQuestion}>{item.text}</Text>
+            <PollStatus post={item} />
             {pollOptions.map((opt: any, index: number) => {
               const percent = totalVotes === 0 ? 0 : Math.round((opt.votes / totalVotes) * 100);
               const isTop = opt.votes === maxVotes && maxVotes > 0;
@@ -332,7 +322,14 @@ const PostCard = memo(function PostCard({
               return (
                 <TouchableOpacity
                   key={index}
-                  onPress={() => votePollSingleChoice(item.id, index)}
+                  disabled={pollEnded}
+                  onPress={async () => {
+                    try {
+                      await votePollSingleChoice(item.id, index);
+                    } catch (e: any) {
+                      showVoteError(e, () => openProfileEdit(navigation));
+                    }
+                  }}
                   style={[styles.pollOption, isSelected && styles.selectedOption]}
                 >
                   <View style={[styles.pollBar, { width: `${percent}%` }, isTop && styles.pollBarTop]} />

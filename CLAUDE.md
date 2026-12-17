@@ -51,6 +51,10 @@ Alan adları koleksiyona göre tutarsız. Sorgu yazmadan önce kontrol et:
 
 `posts` ve `faculty_posts` belgelerindeki `reactions` haritası (`{ uid: "love" | "haha" | "fire" | "clap" | "sad" }`) hızlı emoji tepkilerini tutar. `src/firebase/reactions.ts` yazar, sayılar istemcide hesaplanır. Kural (`isOwnReactionChange`) herkesin yalnızca kendi anahtarını değiştirmesine izin verir.
 
+Anket süresi `poll_end_at` (bitiş) ve `poll_duration_ms` (seçilen süre) alanlarındadır; süresiz ankette ikisi de yoktur. Seçenekler ve yardımcılar `src/utils/poll.ts`, arayüz `src/components/PollDuration.tsx`. Süre dolunca oyu istemci reddeder, Firestore kuralı kontrol etmez. Admin engellenen anketi onaylarsa süre onay anından başlar.
+
+Profil fotoğrafı (`users.photo_url`) boş olan kullanıcı oy veremez: iki oy fonksiyonu da transaction içinde `assertHasProfilePhoto` çağırır, ekranlar hatayı `showVoteError` (`src/utils/voteError.ts`) ile gösterir. Bu da yalnızca istemcide denetlenir.
+
 `feedback`, `account_requests` ve `public_requests` kayıtlarını `src/firebase/support.ts` yazar. Kayıt durumunu (`status`) sadece admin değiştirir.
 
 ## Uzantı (e-posta domain) erişim modeli
@@ -61,6 +65,7 @@ Kim kayıt olabilir ve kim kimi görür, `app_config/access` belgesinden belirle
 - `share_groups`: `{ section, domains }`. Bölümler: `feed` (Akış), `faculty` (Fakültem), `market` (İlanlar), `people` (kullanıcı arama/mesajlaşma). Varsayılan olarak herkes sadece kendi uzantısını görür; bir grup görünürlüğü genişletir, grubu silmek sadece daraltır.
 - `users`, `posts`, `faculty_posts`, `listings` belgeleri yazanın uzantısını **`email_domain`** alanında taşır. Bu koleksiyonlara yazan her yeni kod `email_domain: emailDomain(user.email)` eklemeli, yoksa kayıt hiçbir akışta görünmez.
 - Bölüm sorguları `subscribeScoped()` / `useSectionDomains()` üzerinden yapılır: `email_domain in [görünür uzantılar]` (en fazla 30). Bileşik indeks eksikse sorgu istemci filtresine düşer, indeks bağlantısı konsola yazılır.
+- Akış ve Fakültem sayfalıdır (15'er, `startAfter`): `createScopedPager()` (`src/firebase/scopedPager.ts`) + `usePagedFeed()`. Her sayfanın ayrı canlı dinleyicisi vardır. İlanlar hâlâ `subscribeScoped()` ile tamamını dinler.
 - Bu izolasyon **istemci sorgularıyla** sağlanıyor, Firestore kurallarıyla değil. API'yi doğrudan kullanan biri başka uzantıların verisini okuyabilir.
 - Eski kayıtların `email_domain` alanı, Mail uzantıları ekranındaki "Eksik uzantıları doldur" butonuyla doldurulur.
 
@@ -83,6 +88,7 @@ firebase deploy --only functions
 - Kararlar `allow` / `review` / `block` olarak verilir (sırası bu, `stricter()` en serti seçer). Eşiklerin hepsi `functions/src/moderation/policy.ts` içindeki `THRESHOLDS`'ta. **"Hassas içerik" (perdeyle yayınlama) seçeneği yok:** uygunsuz bulunan her şey her yüzeyde `block` olur.
   - `block`: tehdit, nefret söylemi, şiddet, uyuşturucu, silah, cinsel istismar, açık cinsel içerik ve cinsel ima, kişisel bilgi ifşası, her türlü küfür ve argo, hakaret, alkol/tütün, gri alan (Gemini `severe` ve `sensitive` katmanları); görselde adult/violence/racy `LIKELY` ve üstü.
   - `review`: yalnızca teknik belirsizlik (görsel taranamadı, dış URL, Gemini "severe" ama güveni 0.7'nin altında).
+- Anketlerde soru ve tüm şıklar birlikte denetlenir (`checkWordlistAll`: ayrı ayrı + birleştirilmiş; Gemini hepsini tek istekte görür).
 - Kelime listesi `wordlist-tr.ts`'te: `profanity` ve `threat` isabetleri → block. Yeni bir kalıp ekledikten sonra `npm test` çalıştır: masum kelimeler listesi yanlış pozitifleri yakalar.
 - Gemini yanıt şeması (severity/category) değişirse `moderate.ts` → `TEXT_SCHEMA_VERSION` değerini artır, yoksa eski önbellek sonuçları kullanılır.
 - Denetlenen dokümana `moderation: { status, reason, reasons, content_hash, checked_at }` alanı yazılır.

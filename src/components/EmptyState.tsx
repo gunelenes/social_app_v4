@@ -54,6 +54,11 @@ export function EmptyState({
   );
 }
 
+/** Sayfalı listenin altında, sonraki sayfa yüklenirken. */
+export function ListFooterLoading() {
+  return <ActivityIndicator color="#667eea" style={styles.footerLoading} />;
+}
+
 /** Arama sonucu boş döndüğünde. */
 export function NoSearchResults({ onClear }: { onClear?: () => void }) {
   return (
@@ -94,6 +99,7 @@ export function LoadingState({ text = "Yükleniyor..." }: { text?: string }) {
 }
 
 const styles = StyleSheet.create({
+  footerLoading: { paddingVertical: 16 },
   container: {
     flex: 1,
     alignItems: "center",

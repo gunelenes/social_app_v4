@@ -10,18 +10,18 @@ import {
   ActivityIndicator,
   StatusBar,
   Animated,
-  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { openImageViewer } from "../components/ImageViewer";
 import { useCommentPreviews } from "../hooks/useCommentPreviews";
+import { usePagedFeed } from "../hooks/usePagedFeed";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { auth, db } from "../firebase/firebaseConfig";
 import { doc, getDoc } from "firebase/firestore";
 import {
-  subscribeFacultyFeedPosts,
+  openFacultyFeed,
   voteFacultyPollOnce,
 } from "../firebase/facultyPosts";
 import { downloadAndShareFile } from "../utils/downloadFile";
@@ -29,8 +29,11 @@ import PostOptionsSheet from "../components/PostOptionsSheet";
 import { confirmDeletePost } from "../firebase/postActions";
 import FavoriteButton from "../components/FavoriteButton";
 import ReactionBar from "../components/ReactionBar";
+import { PollStatus, usePollEnded } from "../components/PollDuration";
+import { openProfileEdit, showVoteError } from "../utils/voteError";
+import { useNavigation } from "@react-navigation/native";
 import { summarizeReactions } from "../firebase/reactions";
-import { EmptyState, LoadingState, NoFilterResults } from "../components/EmptyState";
+import { EmptyState, ListFooterLoading, LoadingState, NoFilterResults } from "../components/EmptyState";
 import { useSafety } from "../context/SafetyContext";
 import {
   isHiddenByModeration,
@@ -40,8 +43,7 @@ import PendingBanner from "../components/PendingBanner";
 import { useSectionDomains } from "../context/AccessContext";
 
 export default function FacultyFeedScreen({ navigation }: any) {
-  const [posts, setPosts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(true);
   const [faculty, setFaculty] = useState("");
   const [username, setUsername] = useState("");
   const [optionsPost, setOptionsPost] = useState<any>(null);
@@ -52,8 +54,6 @@ export default function FacultyFeedScreen({ navigation }: any) {
   const { mutedIds, hiddenPostIds, isUserHidden } = useSafety();
   const { domains: facultyDomains, key: facultyKey, ready: accessReady } = useSectionDomains("faculty");
 
-  const [pageSize, setPageSize] = useState(PAGE_SIZE);
-  const [hasMore, setHasMore] = useState(false);
   const { previews, onViewableItemsChanged, viewabilityConfig } = useCommentPreviews(
     "faculty_posts",
     "created_at"
@@ -73,22 +73,23 @@ export default function FacultyFeedScreen({ navigation }: any) {
     [navigation]
   );
 
-  // Listenin sonuna gelince bir sonraki sayfa: limit büyür, sorgu yeniden açılır.
-  const loadMore = useCallback(() => {
-    if (hasMore) setPageSize((n) => n + PAGE_SIZE);
-  }, [hasMore]);
-
   // Sessize alınan / engellenen kullanıcıların ve şikayet edilen paylaşımlar yalnızca bu kullanıcının akışından gizlenir
-  const visiblePosts = useMemo(
-    () =>
-      posts.filter(
-        (p) =>
-          !isUserHidden(p.user_id) &&
-          !hiddenPostIds.has(p.id) &&
-          !isHiddenByModeration(p, p.user_id)
-      ),
-    [posts, isUserHidden, hiddenPostIds]
+  const isVisible = useCallback(
+    (p: any) =>
+      !isUserHidden(p.user_id) &&
+      !hiddenPostIds.has(p.id) &&
+      !isHiddenByModeration(p, p.user_id),
+    [isUserHidden, hiddenPostIds]
   );
+
+  // Fakülte + görünür uzantılar belli olunca dinler; paylaşım grupları değişince ilk sayfadan yeniden.
+  const { posts, hasAny, loading: feedLoading, loadingMore, loadMore } = usePagedFeed(
+    faculty && accessReady ? `${faculty}|${facultyKey}` : null,
+    (callback) => openFacultyFeed(faculty, facultyDomains, callback),
+    isVisible
+  );
+  // Fakülte bilgisi yoksa akış hiç sorgulanmaz; yükleme ekranında takılı kalmasın
+  const loading = profileLoading || (!!faculty && feedLoading);
 
   const handleGoBack = () => navigation.navigate("MainTabs", { screen: "Feed" });
   const handleCreatePost = () => navigation.navigate("FacultyCreatePost");
@@ -108,22 +109,10 @@ export default function FacultyFeedScreen({ navigation }: any) {
         const data: any = snap.exists() ? snap.data() : {};
         setFaculty(data.faculty || "");
         setUsername(data.username || "");
-        // Fakülte bilgisi yoksa akış hiç sorgulanmaz; yükleme ekranında takılı kalmasın
-        if (!data.faculty) setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {})
+      .finally(() => setProfileLoading(false));
   }, []);
-
-  // Fakülte + görünür uzantılar belli olunca dinle; paylaşım grupları değişince yeniden.
-  useEffect(() => {
-    if (!faculty || !accessReady) return;
-    const unsub = subscribeFacultyFeedPosts(faculty, facultyDomains, pageSize, (data, meta) => {
-      setPosts(data);
-      setHasMore(meta.hasMore);
-      setLoading(false);
-    });
-    return unsub;
-  }, [faculty, accessReady, facultyKey, pageSize]);
 
   const renderItem = useCallback(
     ({ item }: { item: any }) => (
@@ -178,7 +167,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
       </View>
 
       <FlatList
-        data={visiblePosts}
+        data={posts}
         keyExtractor={(i) => i.id}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
@@ -188,8 +177,9 @@ export default function FacultyFeedScreen({ navigation }: any) {
         maxToRenderPerBatch={5}
         windowSize={7}
         removeClippedSubviews={Platform.OS === "android"}
-        contentContainerStyle={[styles.listContent, visiblePosts.length === 0 && styles.listContentEmpty]}
+        contentContainerStyle={[styles.listContent, posts.length === 0 && styles.listContentEmpty]}
         showsVerticalScrollIndicator={false}
+        ListFooterComponent={loadingMore ? <ListFooterLoading /> : undefined}
         ListEmptyComponent={
           !faculty ? (
             <EmptyState
@@ -197,7 +187,7 @@ export default function FacultyFeedScreen({ navigation }: any) {
               title="Fakülte bilgin bulunamadı"
               description="Profilinde fakülte bilgisi olmadığı için fakülte akışı gösterilemiyor."
             />
-          ) : posts.length > 0 ? (
+          ) : hasAny ? (
             <NoFilterResults />
           ) : (
             <EmptyState
@@ -281,8 +271,6 @@ function PollOption({ text, votes, percent, isTop, disabled, onPress }: any) {
 /* KART (memo: yalnızca kendi paylaşımı/yorumları değişince çizilir) */
 /* ---------------------------------- */
 
-const PAGE_SIZE = 20;
-
 function formatTimestamp(timestamp: any) {
   if (!timestamp) return "Az önce";
   const date = timestamp.toDate ? timestamp.toDate() : new Date(timestamp);
@@ -330,7 +318,8 @@ const FacultyPostCard = memo(function FacultyPostCard({
   const isMyPost = item.user_id === auth.currentUser?.uid;
   const reactionTotal = summarizeReactions(item.reactions, auth.currentUser?.uid).total;
 
-  const pollEnded = item.poll_end_at && item.poll_end_at.toMillis() < Date.now();
+  const navigation = useNavigation();
+  const pollEnded = usePollEnded(item);
 
   return (
     <View style={styles.card}>
@@ -435,12 +424,7 @@ const FacultyPostCard = memo(function FacultyPostCard({
           <View style={styles.pollBox}>
             <Text style={styles.pollQuestion}>{item.text}</Text>
 
-            {pollEnded && (
-              <View style={styles.pollEndedBanner}>
-                <Ionicons name="time-outline" size={16} color="#ef4444" />
-                <Text style={styles.pollEndedText}>Anket sona erdi</Text>
-              </View>
-            )}
+            <PollStatus post={item} />
 
             {pollOptions.map((opt: any, index: number) => {
               const percent = totalVotes === 0 ? 0 : Math.round((opt.votes / totalVotes) * 100);
@@ -458,7 +442,7 @@ const FacultyPostCard = memo(function FacultyPostCard({
                     try {
                       await voteFacultyPollOnce(item.id, index, auth.currentUser!.uid);
                     } catch (e: any) {
-                      Alert.alert("Uyarı", e.message || "Oy kullanılamadı");
+                      showVoteError(e, () => openProfileEdit(navigation));
                     }
                   }}
                 />
@@ -673,19 +657,6 @@ const styles = StyleSheet.create({
 
   pollBox: { marginTop: 4, marginBottom: 12 },
   pollQuestion: { fontSize: 16, fontWeight: "700", color: "#1e293b", marginBottom: 12 },
-
-  pollEndedBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    backgroundColor: "#fef2f2",
-    padding: 10,
-    borderRadius: 10,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#fecaca",
-  },
-  pollEndedText: { fontSize: 13, fontWeight: "700", color: "#ef4444" },
 
   pollOption: {
     backgroundColor: "#f8fafc",
